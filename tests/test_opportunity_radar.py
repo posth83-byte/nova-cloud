@@ -23,22 +23,37 @@ class OpportunityRadarTests(unittest.TestCase):
     def test_ranks_candidate_but_never_creates_buy_signal(self):
         result = rank_opportunities(self.markets, equity_sek=200, eur_sek=11.2)
         self.assertEqual(result["eligible_count"], 1)
-        self.assertEqual(result["candidates"][0]["symbol"], "XBT/EUR")
+        candidate = result["candidates"][0]
+        self.assertEqual(candidate["symbol"], "XBT/EUR")
         self.assertFalse(result["buy_signal"])
-        self.assertFalse(result["candidates"][0]["buy_signal"])
-        self.assertEqual(result["candidates"][0]["action"], "monitor_closely")
+        self.assertFalse(candidate["buy_signal"])
+        self.assertEqual(candidate["action"], "monitor_closely")
+        self.assertTrue(candidate["buyable_with_current_budget"])
+        self.assertIn("score_components", candidate)
         self.assertFalse(result["orders_enabled"])
 
-    def test_rejects_exchange_minimum_over_budget(self):
+    def test_keeps_good_market_visible_when_exchange_minimum_exceeds_budget(self):
         market = dict(self.markets[0])
         market["min_order_qty"] = 1
-        result = rank_opportunities([market], equity_sek=200, eur_sek=11.2)
-        self.assertEqual(result["eligible_count"], 0)
-        self.assertEqual(result["rejected_sample"][0]["reason"], "minimum_order_exceeds_available_budget")
+        result = rank_opportunities([market], equity_sek=1, eur_sek=11.2)
+        self.assertEqual(result["eligible_count"], 1)
+        candidate = result["candidates"][0]
+        self.assertFalse(candidate["buyable_with_current_budget"])
+        self.assertEqual(
+            candidate["affordability_status"], "monitor_until_budget_covers_minimum"
+        )
+        self.assertEqual(candidate["action"], "monitor_for_reinvestment")
+        self.assertIn("below_current_exchange_minimum", candidate["reasons"])
+        self.assertFalse(candidate["buy_signal"])
+        self.assertFalse(result["orders_enabled"])
 
     def test_rejects_invalid_input(self):
         with self.assertRaises(ValueError):
             rank_opportunities([], equity_sek=200, eur_sek=0)
+
+    def test_rejects_negative_budget(self):
+        with self.assertRaises(ValueError):
+            rank_opportunities([], equity_sek=-1, eur_sek=11.2)
 
 
 if __name__ == "__main__":
