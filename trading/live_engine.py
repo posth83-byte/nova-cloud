@@ -6,6 +6,7 @@ is durable before a single exchange submission and is never blindly retried.
 """
 from __future__ import annotations
 
+import time
 import uuid
 from decimal import Decimal
 from typing import Any
@@ -67,16 +68,27 @@ def execute_journaled_limit_order(
             "Orderutfallet är osäkert. Ordern får endast stämmas av, aldrig skickas om."
         ) from exc
     txid = str(result["txid"])
+    # Kraken can acknowledge an IOC before QueryOrders exposes its final
+    # state. Poll read-only for a short bounded interval; never resubmit.
+    order = None
     try:
-        order = query_order_by_txid(txid)
-    except KrakenPrivateAPIError as exc:
+        for attempt in range(6):
+            order = query_order_by_txid(txid)
+            status = str((order or {}).get("status") or "").lower()
+            if order is not None and status in {"closed", "canceled", "expired"}:
+                break
+            if attempt < 5:
+                time.sleep(0.5)
+    except KrakenPrivateAPIError:
         update_order_intent(
             client_order_id, status="unknown", txid=txid,
             exchange_result={"accepted_response": True, "reconciliation": "unavailable"},
         )
-        raise LiveExecutionError(
-            "Kraken tog emot orderreferensen men fill-status kunde inte verifieras. Ingen ny order skickas."
-        ) from exc
+        return {
+            "accepted": True, "status": "unknown",
+            "client_order_id": client_order_id, "txid": txid,
+            "pair": pair, "side": side, "resubmit": False,
+        }
     if order is None:
         update_order_intent(
             client_order_id, status="unknown", txid=txid,
