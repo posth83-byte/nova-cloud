@@ -231,9 +231,9 @@ def _recover_unapplied(
         elif row.get("status") not in {"closed", "rejected"}:
             result = reconcile_order_intent(client_id)
             if result.get("status") not in {"closed", "rejected"}:
-                raise LiveWorkerError(
-                    "En tidigare order har okänt eller öppet utfall. Livehandeln stoppas för avstämning."
-                )
+                # Keep the journaled order pending. The next scheduled tick
+                # performs read-only reconciliation; no new order is allowed.
+                return state, revision, "pending"
             row = get_order_intent(client_id) or row
         if client_id not in set(state.get("applied_order_ids") or []):
             state = _apply_intent_fill(
@@ -281,6 +281,20 @@ def run_live_tick() -> dict[str, Any]:
     if "daily_loss_limit_pct" in risk_settings:
         risk_settings.pop("daily_loss_limit_pct", None)
         state["risk"] = risk_settings
+        revision = save_live_state(state, revision)
+
+    # Only auto-clear the exact transient stop emitted by the previous
+    # release for a non-final IOC response. Manual and unrelated stops remain.
+    transient_order_stop = (
+        bool(state.get("emergency_stop"))
+        and state.get("stop_reason") == "Orderns slutstatus är inte bekräftad; ingen ny order skickas."
+    )
+    if transient_order_stop:
+        state["emergency_stop"] = False
+        state["stop_reason"] = None
+        state["enabled"] = True
+        worker.update({"status": "reconciling_previous_order", "last_error": None})
+        state["worker"] = worker
         revision = save_live_state(state, revision)
 
     if state.get("emergency_stop") or not state.get("enabled"):
@@ -390,8 +404,9 @@ def run_live_tick() -> dict[str, Any]:
         if recovered:
             state = _clear_lease(state)
             worker = dict(state.get("worker") or {})
+            pending = recovered == "pending"
             worker.update({
-                "status": "reconciled_previous_order",
+                "status": "awaiting_order_reconciliation" if pending else "reconciled_previous_order",
                 "last_success_at": now.isoformat(),
                 "last_error": None,
                 "last_fx": fx,
@@ -399,7 +414,8 @@ def run_live_tick() -> dict[str, Any]:
             state["worker"] = worker
             revision = save_live_state(state, revision)
             return {
-                "ok": True, "status": "reconciled_previous_order",
+                "ok": True,
+                "status": "awaiting_order_reconciliation" if pending else "reconciled_previous_order",
                 "live_enabled": bool(state.get("enabled")),
                 "actions": [], "revision": revision,
                 "orders_enabled": False, "withdrawals_enabled": False,
@@ -621,7 +637,24 @@ def run_live_tick() -> dict[str, Any]:
                 pair_symbol=symbol, base_asset=base_asset,
             )
             if result.get("status") != "closed":
-                raise LiveWorkerError("Orderns slutstatus är inte bekräftad; ingen ny order skickas.")
+                # Keep the durable intent pending and stop this tick without
+                # latching emergency_stop. Later ticks only reconcile it.
+                state = _clear_lease(state)
+                worker = dict(state.get("worker") or {})
+                worker.update({
+                    "status": "awaiting_order_reconciliation",
+                    "last_error": None,
+                    "last_order_reconciliation": "pending",
+                })
+                state["worker"] = worker
+                revision = save_live_state(state, revision)
+                return {
+                    "ok": True, "status": "awaiting_order_reconciliation",
+                    "live_enabled": True, "actions": actions,
+                    "revision": revision, "orders_enabled": False,
+                    "buying_enabled": False, "selling_enabled": False,
+                    "withdrawals_enabled": False,
+                }
             client_id = str(result["client_order_id"])
             intent = get_order_intent(client_id)
             if not intent:
