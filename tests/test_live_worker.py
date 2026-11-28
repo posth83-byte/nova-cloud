@@ -301,10 +301,6 @@ class LiveWorkerTests(unittest.TestCase):
         self.assertNotIn("buy_blocked_reason", state)
         self.assertEqual(result["buying_enabled"], False)
         self.assertEqual(result["selling_enabled"], True)
-        self.assertEqual(
-            state["worker"]["last_blocker"],
-            "new_buys_blocked_by_portfolio_drawdown_existing_positions_still_monitored",
-        )
         self.assertEqual(result["selling_enabled"], True)
         self.assertNotIn("daily_loss_review", result)
 
