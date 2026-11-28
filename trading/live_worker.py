@@ -128,6 +128,7 @@ def _apply_intent_fill(
         positions = dict(state.get("positions") or {})
         symbol = str(intent["pair_symbol"])
         current_cash = _d(state["cash_sek"])
+        realized_is_known = True
         if intent["side"] == "buy":
             total_cost = gross_sek + fee_sek
             # A confirmed Kraken fill is authoritative. During recovery the
@@ -142,7 +143,13 @@ def _apply_intent_fill(
             positions[symbol] = {
                 "quantity": format(new_qty, "f"),
                 "cost_basis_sek": format(total_basis / new_qty, "f"),
-                "base_asset": str(intent.get("base_asset") or ""),
+                "base_asset": str(intent.get("base_asset") or old.get("base_asset") or ""),
+                **({
+                    "basis_estimated": True,
+                    "reconciled_from_kraken_balance": bool(
+                        old.get("reconciled_from_kraken_balance")
+                    ),
+                } if old.get("basis_estimated") else {}),
             }
             state["cash_sek"] = format(_round_money(current_cash - total_cost), "f")
             realized = ZERO
