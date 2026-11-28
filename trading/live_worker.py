@@ -420,17 +420,19 @@ def run_live_tick() -> dict[str, Any]:
                 continue
             if ask <= ZERO or bid <= ZERO or ask < bid:
                 continue
-            if spread > Decimal(str(MAX_SPREAD_PCT)) or turnover < Decimal(str(MIN_TURNOVER_EUR)):
+            held_position = str(row.get("symbol", "")).upper() in position_symbols
+            # A held position may be monitored even when turnover is below the
+            # entry threshold. Keep the spread ceiling as an execution-quality
+            # guard; never let a weak market block unrelated positions.
+            if spread > Decimal(str(MAX_SPREAD_PCT)):
+                continue
+            if turnover < Decimal(str(MIN_TURNOVER_EUR)) and not held_position:
                 continue
             minimum_eur = max(min_cost, min_qty * ask)
             if minimum_eur > ZERO:
                 market_minimums_eur.append(minimum_eur)
-            # Existing holdings must remain in the watchlist for exit signals,
-            # even when the EUR cash balance is below the minimum for a new buy.
-            # The exchange balance check below still prevents overselling.
-            held_position = str(row.get("symbol", "")).upper() in position_symbols
-            if minimum_eur * rate > available_sek and not held_position:
-                continue
+            # Existing holdings remain eligible for exit signals regardless
+            # of the available EUR cash or new-buy exchange minimum.
             eligible.append(row)
         radar = rank_opportunities(
             eligible, equity_sek=max(float(available_sek), 0.01),
