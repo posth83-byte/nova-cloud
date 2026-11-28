@@ -95,6 +95,7 @@ def scan_markets(
     limit: int = 25,
     *,
     include_symbols: list[str] | None = None,
+    include_assets: list[str] | None = None,
 ) -> dict[str, Any]:
     quote = quote.upper()
     if quote not in {"EUR", "USD"}:
@@ -106,6 +107,16 @@ def scan_markets(
     rows = build_market_rows(pairs, tickers, quote=quote)
     selected = list(rows[:limit])
     selected_symbols = {str(row.get("symbol", "")).upper() for row in selected}
+    requested_assets = {str(asset or "").strip().upper() for asset in (include_assets or [])}
+    # Keep every positively-held account asset in the scan, even when it falls
+    # outside the top-volume universe. This is read-only discovery; the live
+    # worker still validates balance, market quality, candle signal and order limits.
+    for row in rows:
+        symbol = str(row.get("symbol", "")).upper()
+        base_asset = str(row.get("base_asset", "")).upper()
+        if base_asset in requested_assets and symbol not in selected_symbols:
+            selected.append(row)
+            selected_symbols.add(symbol)
     for requested_symbol in (include_symbols or [])[:20]:
         wanted = str(requested_symbol or "").strip().upper()
         if wanted and wanted not in selected_symbols:
