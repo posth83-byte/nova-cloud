@@ -605,11 +605,12 @@ async def live_status():
             if drawdown_buy_blocked else None
         ),
         "trading_mode": mode,
-        "buy_blocked_reason": None,
         "withdrawals_enabled": False,
         "budget_policy": "all_available_kraken_eur_balance",
         "live_order_engine": "guarded_autonomous_spot_worker",
         "next_step": (
+            "Nya köp är tillfälligt blockerade av portföljens nedgång; befintliga innehav fortsätter bevakas för sälj."
+            if orders_enabled and drawdown_buy_blocked else
             "Liveorder kan skickas när köpbudget och marknadssignal räcker."
             if orders_enabled else
             "Liveorder är spärrad tills servergrind, Kraken-nycklar och aktiverat livekonto är klara."
