@@ -345,6 +345,27 @@ class TradingApiTests(unittest.TestCase):
         self.assertFalse(result["withdrawals_enabled"])
         self.assertEqual(result["budget_policy"], "all_available_kraken_eur_balance")
 
+    def test_live_status_keeps_selling_enabled_but_blocks_buys_during_drawdown(self):
+        state = {
+            "enabled": True, "emergency_stop": False, "cash_sek": "100.00",
+            "positions": {}, "realized_pnl_sek": "0.00", "risk": {},
+            "worker": {
+                "status": "running",
+                "last_drawdown_buy_blocked": True,
+                "last_blocker": "new_buys_blocked_by_portfolio_drawdown_existing_positions_still_monitored",
+            },
+        }
+        with (
+            patch.dict("os.environ", {"TRADE_LIVE_ENABLED": "true"}),
+            patch.object(api, "credentials_configured", return_value=True),
+            patch.object(api, "load_or_create_live_state", return_value=(state, 3)),
+        ):
+            result = asyncio.run(api.live_status())
+        self.assertTrue(result["orders_enabled"])
+        self.assertFalse(result["buying_enabled"])
+        self.assertTrue(result["selling_enabled"])
+        self.assertIn("drawdown", result["buy_blocked_reason"])
+
     def test_live_status_reports_orders_enabled_only_when_all_gates_are_ready(self):
         state = {
             "enabled": True, "emergency_stop": False, "cash_sek": "200.00",

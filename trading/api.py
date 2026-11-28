@@ -467,7 +467,9 @@ async def live_dashboard(request: Request, x_trade_dashboard_token: str | None =
         intents = list_recent_order_intents(30)
         kraken_closed_orders = get_recent_closed_orders(50)
         orders_enabled = _live_orders_enabled(state)
-        buying_enabled = orders_enabled
+        worker_status = dict(state.get("worker") or {})
+        drawdown_buy_blocked = bool(worker_status.get("last_drawdown_buy_blocked", False))
+        buying_enabled = orders_enabled and not drawdown_buy_blocked
         visible_risk = dict(state.get("risk") or {})
         visible_risk.pop("daily_loss_limit_pct", None)
         safe_intents = []
@@ -515,7 +517,10 @@ async def live_dashboard(request: Request, x_trade_dashboard_token: str | None =
                 "buying_enabled": buying_enabled,
                 "selling_enabled": orders_enabled,
                 "trading_mode": "live_spot" if orders_enabled else "disabled",
-                "buy_blocked_reason": None,
+                "buy_blocked_reason": (
+                    worker_status.get("last_blocker")
+                    if drawdown_buy_blocked else None
+                ),
                 "emergency_stop": bool(state.get("emergency_stop")),
                 "cash_ledger_sek": state.get("cash_sek"),
                 "positions": positions,
@@ -562,7 +567,9 @@ async def live_status():
     gate_enabled = _live_server_gate_enabled()
     creds_ready = credentials_configured()
     orders_enabled = gate_enabled and bool(state.get("enabled")) and not bool(state.get("emergency_stop")) and creds_ready
-    buying_enabled = orders_enabled
+    worker_status = dict(state.get("worker") or {})
+    drawdown_buy_blocked = bool(worker_status.get("last_drawdown_buy_blocked", False))
+    buying_enabled = orders_enabled and not drawdown_buy_blocked
     visible_risk = dict(state.get("risk") or {})
     visible_risk.pop("daily_loss_limit_pct", None)
     if state.get("emergency_stop"):
@@ -589,16 +596,21 @@ async def live_status():
         "realized_pnl_sek": state.get("realized_pnl_sek"),
         "revision": revision,
         "risk": visible_risk,
-        "worker": state.get("worker", {}),
+        "worker": worker_status,
         "orders_enabled": orders_enabled,
         "buying_enabled": buying_enabled,
         "selling_enabled": orders_enabled,
+        "buy_blocked_reason": (
+            worker_status.get("last_blocker")
+            if drawdown_buy_blocked else None
+        ),
         "trading_mode": mode,
-        "buy_blocked_reason": None,
         "withdrawals_enabled": False,
         "budget_policy": "all_available_kraken_eur_balance",
         "live_order_engine": "guarded_autonomous_spot_worker",
         "next_step": (
+            "Nya köp är tillfälligt blockerade av portföljens nedgång; befintliga innehav fortsätter bevakas för sälj."
+            if orders_enabled and drawdown_buy_blocked else
             "Liveorder kan skickas när köpbudget och marknadssignal räcker."
             if orders_enabled else
             "Liveorder är spärrad tills servergrind, Kraken-nycklar och aktiverat livekonto är klara."
