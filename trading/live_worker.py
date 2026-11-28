@@ -614,6 +614,9 @@ def run_live_tick() -> dict[str, Any]:
             "processed_candles": dict(list(processed.items())[-100:]),
             "last_actions": actions[-MAX_WATCHLIST:],
             "last_equity_sek": format(_round_money(equity), "f"),
+            "last_drawdown_buy_blocked": bool(drawdown_buy_blocked),
+            "last_buying_enabled": not drawdown_buy_blocked,
+            "last_selling_enabled": True,
         })
         state["worker"] = worker
         revision = save_live_state(state, revision)
