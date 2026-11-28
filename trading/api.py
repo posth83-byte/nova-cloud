@@ -332,7 +332,8 @@ async def paper_backtest(
     try:
         state, _revision = _load()
         history = fetch_ohlc_candles(pair, interval=60)
-        markets = scan_markets(quote="EUR", limit=100).get("markets", [])
+        market_scan = scan_markets(quote="EUR", limit=100, include_all=True)
+        markets = market_scan.get("markets", [])
         current_market = next(
             (row for row in markets if row.get("symbol", "").upper() == pair.upper()),
             None,
