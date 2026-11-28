@@ -137,7 +137,7 @@ class LiveWorkerTests(unittest.TestCase):
         self.assertEqual(twice["positions"], once["positions"])
         self.assertEqual(len(twice["trades"]), 1)
 
-    def test_unresolved_order_stops_worker_recovery_without_resubmission(self):
+    def test_unresolved_order_stays_pending_without_resubmission(self):
         row = {
             "client_order_id": "d" * 32,
             "status": "unknown",
@@ -148,8 +148,12 @@ class LiveWorkerTests(unittest.TestCase):
                 "status": "unknown", "resubmit": False
             }) as reconcile,
         ):
-            with self.assertRaisesRegex(live_worker.LiveWorkerError, "okänt eller öppet"):
-                live_worker._recover_unapplied(self.state, 1, Decimal("11"))
+            state, revision, result = live_worker._recover_unapplied(
+                self.state, 1, Decimal("11")
+            )
+        self.assertEqual(result, "pending")
+        self.assertEqual(revision, 1)
+        self.assertIs(state, self.state)
         reconcile.assert_called_once()
 
     def test_active_lease_prevents_second_worker_from_running(self):
