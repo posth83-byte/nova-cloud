@@ -371,6 +371,7 @@ class LiveWorkerTests(unittest.TestCase):
         def execute(**kwargs):
             submitted["quantity_before_order"] = state["positions"]["ALGO/EUR"]["quantity"]
             submitted["volume"] = kwargs["volume"]
+            submitted["price"] = kwargs["price"]
             return {
                 "status": "closed", "client_order_id": "f" * 32,
                 "vol_exec": actual,
@@ -409,6 +410,9 @@ class LiveWorkerTests(unittest.TestCase):
         order.assert_called_once()
         self.assertEqual(submitted["quantity_before_order"], actual)
         self.assertEqual(submitted["volume"], Decimal(actual))
+        # Sell IOC limit is deliberately marketable through the snapshot bid
+        # by the configured 0.5% collar, not parked at a stale best bid.
+        self.assertEqual(submitted["price"], Decimal("0.07363"))
         self.assertEqual(state["positions"], {})
         self.assertEqual(
             state["worker"]["last_balance_reconciliation"]["reason"],
