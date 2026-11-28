@@ -43,6 +43,10 @@ from trading.live_store import (
 MAX_OPEN_POSITIONS = 3
 MAX_SPREAD_PCT = 0.35
 MIN_TURNOVER_EUR = 10_000.0
+# IOC exits must be marketable against a slightly moving order book. Keep a
+# strict 0.5% price collar so the remainder is canceled rather than selling
+# at an unbounded market price.
+SELL_IOC_PRICE_BUFFER = Decimal("0.005")
 ZERO = Decimal("0")
 CENT = Decimal("0.01")
 
@@ -582,9 +586,18 @@ def run_live_tick() -> dict[str, Any]:
                         continue
                 bid = _d(market["bid"])
                 price_decimals = int(market.get("price_decimals") or 8)
-                limit_price = bid.quantize(
+                # A limit at the snapshot bid can become non-marketable
+                # before Kraken receives it. IOC then cancels almost the
+                # entire position (as seen on ALGO/EUR). Price the limit
+                # through the bid by a bounded collar; IOC still cancels any
+                # unfilled remainder immediately and never leaves stale orders.
+                executable_bid = bid * (Decimal("1") - SELL_IOC_PRICE_BUFFER)
+                limit_price = executable_bid.quantize(
                     Decimal(1).scaleb(-price_decimals), rounding=ROUND_DOWN
                 )
+                if limit_price <= ZERO:
+                    actions.append({"symbol": symbol, "result": "invalid_sell_limit_price"})
+                    continue
                 lot_decimals = int(market.get("lot_decimals") or 8)
                 qty = qty.quantize(Decimal(1).scaleb(-lot_decimals), rounding=ROUND_DOWN)
 
