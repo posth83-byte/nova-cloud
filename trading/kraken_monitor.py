@@ -96,6 +96,7 @@ def scan_markets(
     *,
     include_symbols: list[str] | None = None,
     include_assets: list[str] | None = None,
+    include_all: bool = False,
 ) -> dict[str, Any]:
     quote = quote.upper()
     if quote not in {"EUR", "USD"}:
@@ -105,7 +106,7 @@ def scan_markets(
     pairs = _public_get("AssetPairs")
     tickers = _public_get("Ticker")
     rows = build_market_rows(pairs, tickers, quote=quote)
-    selected = list(rows[:limit])
+    selected = list(rows if include_all else rows[:limit])
     selected_symbols = {str(row.get("symbol", "")).upper() for row in selected}
     requested_assets = {str(asset or "").strip().upper() for asset in (include_assets or [])}
     # Keep every positively-held account asset in the scan, even when it falls
@@ -131,6 +132,7 @@ def scan_markets(
         "markets": selected,
         "mode": "read_only",
         "orders_enabled": False,
+        "scan_scope": "all_eligible_markets" if include_all else "top_volume_plus_requested_holdings",
         "note": "Ranked by estimated 24h quote turnover; ranking is not a buy/sell signal.",
     }
 
