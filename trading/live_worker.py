@@ -308,12 +308,50 @@ def run_live_tick() -> dict[str, Any]:
         include_symbols = sorted(
             set((state.get("positions") or {}).keys()) | set(pending_symbols)
         )
+        # Discover all Kraken-held assets against EUR pairs, not only the
+        # top-volume list and not only positions already present in our ledger.
+        held_asset_codes = [
+            str(asset).upper() for asset, amount in balances.items()
+            if _d(amount or "0") > ZERO and str(asset).upper() not in {"ZEUR", "EUR"}
+        ]
         markets_result = scan_markets(
             quote="EUR", limit=100, include_symbols=include_symbols,
+            include_assets=held_asset_codes,
         )
         markets = markets_result.get("markets") or []
         by_symbol = {str(row.get("symbol", "")).upper(): row for row in markets}
         positions = dict(state.get("positions") or {})
+        # Reconcile untracked Kraken balances into the live watchlist. Their
+        # acquisition cost is unknown, so use the current mark as a neutral
+        # estimated basis and label it explicitly; never invent historical P/L.
+        imported_holdings = []
+        for row in markets:
+            symbol = str(row.get("symbol", "")).upper()
+            base_asset = str(row.get("base_asset") or "").upper()
+            if not symbol or not base_asset or symbol in positions:
+                continue
+            actual_quantity = _d(balances.get(base_asset, "0"))
+            last_price = _d(row.get("last") or "0")
+            if actual_quantity <= ZERO or last_price <= ZERO:
+                continue
+            estimated_basis = last_price * rate
+            positions[symbol] = {
+                "quantity": format(actual_quantity, "f"),
+                "cost_basis_sek": format(estimated_basis, "f"),
+                "base_asset": base_asset,
+                "basis_estimated": True,
+                "reconciled_from_kraken_balance": True,
+            }
+            imported_holdings.append(symbol)
+        if imported_holdings:
+            state["positions"] = positions
+            worker = dict(state.get("worker") or {})
+            worker["last_exchange_reconciliation"] = {
+                "timestamp": now.isoformat(),
+                "imported_symbols": sorted(imported_holdings),
+                "basis": "estimated_at_first_reconciliation_mark",
+            }
+            state["worker"] = worker
         missing = [symbol for symbol in positions if symbol.upper() not in by_symbol]
         if missing:
             raise LiveWorkerError("Saknar färsk marknadsdata för innehav: " + ", ".join(missing))
@@ -617,6 +655,7 @@ def run_live_tick() -> dict[str, Any]:
             "last_drawdown_buy_blocked": bool(drawdown_buy_blocked),
             "last_buying_enabled": not drawdown_buy_blocked,
             "last_selling_enabled": True,
+            "last_exchange_holdings_reconciled": sorted(imported_holdings),
         })
         state["worker"] = worker
         revision = save_live_state(state, revision)
