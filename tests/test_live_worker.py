@@ -92,6 +92,38 @@ class LiveWorkerTests(unittest.TestCase):
         self.assertEqual(updated["positions"], {})
         self.assertEqual(updated["realized_pnl_sek"], "21.01")
 
+    def test_sell_of_imported_holding_does_not_fabricate_realized_pnl(self):
+        self.state["cash_sek"] = "1.00"
+        self.state["realized_pnl_sek"] = "7.50"
+        self.state["positions"] = {
+            "ALGO/EUR": {
+                "quantity": "10",
+                "cost_basis_sek": "0.80",
+                "base_asset": "ALGO",
+                "basis_estimated": True,
+                "reconciled_from_kraken_balance": True,
+            }
+        }
+        intent = {
+            "client_order_id": "9" * 32,
+            "pair_symbol": "ALGO/EUR",
+            "side": "sell",
+            "exchange_result": {
+                "vol_exec": "10", "cost": "1.20", "fee": "0.01",
+            },
+        }
+        updated = live_worker._apply_intent_fill(
+            self.state, intent, Decimal("11")
+        )
+        self.assertEqual(updated["cash_sek"], "14.09")
+        self.assertEqual(updated["positions"], {})
+        self.assertEqual(updated["realized_pnl_sek"], "7.50")
+        self.assertIsNone(updated["trades"][-1]["realized_pnl_sek"])
+        self.assertEqual(
+            updated["trades"][-1]["realized_pnl_status"],
+            "unknown_estimated_acquisition_basis",
+        )
+
     def test_fill_replay_is_idempotent(self):
         intent = {
             "client_order_id": "c" * 32,
