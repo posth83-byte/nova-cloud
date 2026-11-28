@@ -1,11 +1,7 @@
 name: Trade AI Live Scheduler
 
 on:
-  schedule:
-    # Run away from the top of the hour; frequent ticks let the worker
-    # notice each newly closed hourly candle promptly. Processed-candle
-    # cursors and order journaling prevent duplicate orders.
-    - cron: "2,7,12,17,22,27,32,37,42,47,52,57 * * * *"
+  # The v2 workflow is the sole scheduled live-worker entry point.
   workflow_dispatch:
     inputs:
       arm_live:
