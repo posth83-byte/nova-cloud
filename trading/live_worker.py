@@ -128,6 +128,7 @@ def _apply_intent_fill(
         positions = dict(state.get("positions") or {})
         symbol = str(intent["pair_symbol"])
         current_cash = _d(state["cash_sek"])
+        realized_is_known = True
         if intent["side"] == "buy":
             total_cost = gross_sek + fee_sek
             # A confirmed Kraken fill is authoritative. During recovery the
@@ -142,7 +143,13 @@ def _apply_intent_fill(
             positions[symbol] = {
                 "quantity": format(new_qty, "f"),
                 "cost_basis_sek": format(total_basis / new_qty, "f"),
-                "base_asset": str(intent.get("base_asset") or ""),
+                "base_asset": str(intent.get("base_asset") or old.get("base_asset") or ""),
+                **({
+                    "basis_estimated": True,
+                    "reconciled_from_kraken_balance": bool(
+                        old.get("reconciled_from_kraken_balance")
+                    ),
+                } if old.get("basis_estimated") else {}),
             }
             state["cash_sek"] = format(_round_money(current_cash - total_cost), "f")
             realized = ZERO
@@ -155,16 +162,20 @@ def _apply_intent_fill(
                 raise LiveWorkerError("Bekräftat sälj överstiger livebokens registrerade innehav.")
             net_proceeds = gross_sek - fee_sek
             basis = _d(old["cost_basis_sek"])
-            realized = net_proceeds - basis * quantity
+            # Imported Kraken holdings have no verified acquisition history.
+            # Do not turn a mark-price estimate into a fabricated realized P/L.
+            realized_is_known = not bool(old.get("basis_estimated"))
+            realized = net_proceeds - basis * quantity if realized_is_known else ZERO
             remaining = old_qty - quantity
             if remaining == ZERO:
                 positions.pop(symbol, None)
             else:
                 positions[symbol] = {**old, "quantity": format(remaining, "f")}
             state["cash_sek"] = format(_round_money(current_cash + net_proceeds), "f")
-            state["realized_pnl_sek"] = format(
-                _round_money(_d(state.get("realized_pnl_sek") or "0") + realized), "f"
-            )
+            if realized_is_known:
+                state["realized_pnl_sek"] = format(
+                    _round_money(_d(state.get("realized_pnl_sek") or "0") + realized), "f"
+                )
         else:
             raise LiveWorkerError("Orderjournalen innehåller en okänd orderriktning.")
         state["positions"] = positions
@@ -177,7 +188,14 @@ def _apply_intent_fill(
             "quantity": format(quantity, "f"),
             "cost_sek": format(_round_money(gross_sek), "f"),
             "fee_sek": format(_round_money(fee_sek), "f"),
-            "realized_pnl_sek": format(_round_money(realized), "f"),
+            "realized_pnl_sek": (
+                format(_round_money(realized), "f")
+                if intent["side"] != "sell" or realized_is_known else None
+            ),
+            "realized_pnl_status": (
+                "known" if intent["side"] != "sell" or realized_is_known
+                else "unknown_estimated_acquisition_basis"
+            ),
             "mode": "live_spot",
         })
         state["trades"] = trades[-500:]
