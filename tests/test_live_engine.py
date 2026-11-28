@@ -33,6 +33,26 @@ class LiveEngineTests(unittest.TestCase):
         self.assertEqual(order, ["journal", "state:submitting", "exchange", "state:closed"])
         self.assertEqual(result["txid"], "ORDER1")
 
+    def test_non_final_order_stays_pending_without_resubmission(self):
+        submitted = []
+        with (
+            patch.object(live_engine, "create_order_intent"),
+            patch.object(live_engine, "update_order_intent") as update,
+            patch.object(live_engine, "submit_limit_order", side_effect=lambda **kw: submitted.append(kw) or {"txid": "ORDER2"}),
+            patch.object(live_engine, "query_order_by_txid", return_value={
+                "status": "open", "vol_exec": "0", "oflags": "fciq"
+            }),
+            patch.object(live_engine.time, "sleep"),
+        ):
+            result = live_engine.execute_journaled_limit_order(
+                pair="ALGOEUR", side="sell", volume=Decimal("10"),
+                price=Decimal("0.07"),
+            )
+        self.assertEqual(result["status"], "unknown")
+        self.assertFalse(result["resubmit"])
+        self.assertEqual(len(submitted), 1)
+        self.assertEqual(update.call_args.kwargs["status"], "unknown")
+
     def test_fill_is_not_booked_when_kraken_does_not_confirm_quote_fee_flag(self):
         with (
             patch.object(live_engine, "create_order_intent"),
