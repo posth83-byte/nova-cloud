@@ -441,11 +441,20 @@ async def live_dashboard(request: Request, x_trade_dashboard_token: str | None =
                 "base_asset": base_asset,
                 "quantity": str(quantity),
                 "cost_basis_sek_per_unit": str(cost_per_unit),
+                "basis_estimated": bool(position.get("basis_estimated", False)),
+                "reconciled_from_kraken_balance": bool(position.get("reconciled_from_kraken_balance", False)),
                 "price_eur": str(price_eur) if price_eur is not None else None,
                 "market_value_sek": str(market_value.quantize(Decimal("0.01"))) if market_value is not None else None,
                 "cost_value_sek": str(cost_value.quantize(Decimal("0.01"))),
-                "unrealized_pnl_sek": str((market_value - cost_value).quantize(Decimal("0.01"))) if market_value is not None else None,
-                "valuation_status": "priced" if market_value is not None else "price_unavailable",
+                "unrealized_pnl_sek": (
+                    str((market_value - cost_value).quantize(Decimal("0.01")))
+                    if market_value is not None and not position.get("basis_estimated", False)
+                    else None
+                ),
+                "valuation_status": (
+                    "estimated_basis" if position.get("basis_estimated", False)
+                    else "priced" if market_value is not None else "price_unavailable"
+                ),
             })
         eur_balance = Decimal(str(account["eur_balance"]))
         available_eur_sek = (eur_balance * rate).quantize(Decimal("0.01"))
