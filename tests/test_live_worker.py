@@ -225,7 +225,7 @@ class LiveWorkerTests(unittest.TestCase):
     def test_existing_position_is_scanned_for_sell_when_eur_is_below_buy_minimum(self):
         state = dict(self.state)
         state["cash_sek"] = "1.16"
-        state["peak_equity_sek"] = "215.52"
+        state["peak_equity_sek"] = "250.00"
         state["day_start_equity_sek"] = "220.00"
         state["day_key"] = live_worker.datetime.now(live_worker.timezone.utc).date().isoformat()
         # Simulate the legacy automatic daily-loss stop currently stored in production.
@@ -299,7 +299,12 @@ class LiveWorkerTests(unittest.TestCase):
         self.assertFalse(state["emergency_stop"])
         self.assertTrue(state["enabled"])
         self.assertNotIn("buy_blocked_reason", state)
-        self.assertEqual(result["buying_enabled"], True)
+        self.assertEqual(result["buying_enabled"], False)
+        self.assertEqual(result["selling_enabled"], True)
+        self.assertEqual(
+            state["worker"]["last_blocker"],
+            "new_buys_blocked_by_portfolio_drawdown_existing_positions_still_monitored",
+        )
         self.assertEqual(result["selling_enabled"], True)
         self.assertNotIn("daily_loss_review", result)
 
