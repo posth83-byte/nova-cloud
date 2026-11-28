@@ -38,5 +38,36 @@ class KrakenHeldAssetScanTests(unittest.TestCase):
         self.assertFalse(result["orders_enabled"])
 
 
+    def test_include_all_returns_every_eligible_market_beyond_limit(self):
+        pairs = {}
+        tickers = {}
+        for index, (symbol, volume) in enumerate(
+            [("AAA", 100000), ("BBB", 50000), ("CCC", 1000)]
+        ):
+            alt = f"{symbol}EUR"
+            pairs[alt] = {
+                "status": "online", "wsname": f"{symbol}/EUR", "altname": alt,
+                "base": symbol, "quote": "ZEUR", "ordermin": "1",
+                "costmin": "1", "pair_decimals": 5, "lot_decimals": 8,
+            }
+            price = 1.0 + index
+            tickers[alt] = {
+                "c": [str(price), "1"], "o": str(price), "v": ["0", str(volume)],
+                "p": ["0", "1"], "a": [str(price + 0.001), "1"],
+                "b": [str(price - 0.001), "1"], "h": ["0", str(price + 0.01)],
+                "l": ["0", str(price - 0.01)],
+            }
+        with patch.object(kraken_monitor, "_public_get", side_effect=[pairs, tickers]):
+            top_only = kraken_monitor.scan_markets(quote="EUR", limit=1)
+        with patch.object(kraken_monitor, "_public_get", side_effect=[pairs, tickers]):
+            all_markets = kraken_monitor.scan_markets(
+                quote="EUR", limit=1, include_all=True
+            )
+        self.assertEqual(len(top_only["markets"]), 1)
+        self.assertEqual(len(all_markets["markets"]), 3)
+        self.assertEqual(all_markets["scan_scope"], "all_eligible_markets")
+        self.assertFalse(all_markets["orders_enabled"])
+
+
 if __name__ == "__main__":
     unittest.main()
