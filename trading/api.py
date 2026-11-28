@@ -463,15 +463,14 @@ async def live_dashboard(request: Request, x_trade_dashboard_token: str | None =
         can_afford_minimum_order = (
             minimum_order_eur is not None and eur_balance >= minimum_order_eur
         )
-        radar = (
-            rank_opportunities(
-                markets,
-                equity_sek=float(available_eur_sek),
-                eur_sek=float(rate),
-                limit=15,
-            )
-            if available_eur_sek > 0
-            else {"candidates": []}
+        # Keep the live opportunity radar populated even when EUR cash is
+        # temporarily zero: candidates remain watch-only until their exchange
+        # minimum is affordable. The live worker independently enforces sizing.
+        radar = rank_opportunities(
+            markets,
+            equity_sek=max(0.0, float(available_eur_sek)),
+            eur_sek=float(rate),
+            limit=15,
         )
         intents = list_recent_order_intents(30)
         kraken_closed_orders = get_recent_closed_orders(50)
