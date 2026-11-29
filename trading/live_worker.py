@@ -568,6 +568,14 @@ def run_live_tick() -> dict[str, Any]:
             market = by_symbol.get(symbol)
             if not market:
                 continue
+            if str(market.get("base_asset") or "").upper() in restricted_assets:
+                if symbol in positions:
+                    actions.append({
+                        "symbol": symbol,
+                        "result": "market_restricted_in_region",
+                        "detail": "Kraken har begränsat denna marknad för kontots region; innehavet visas men kan inte omsättas här.",
+                    })
+                continue
             history = fetch_ohlc_candles(
                 symbol, interval=5, api_pair=market.get("api_pair"),
                 min_order_qty=market.get("min_order_qty"),
