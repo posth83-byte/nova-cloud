@@ -318,6 +318,9 @@ def run_live_tick() -> dict[str, Any]:
         worker.update({
             "status": "running",
             "last_error": None,
+            "last_drawdown_buy_blocked": False,
+            "last_buying_enabled": True,
+            "last_selling_enabled": True,
             "last_blocker": f"kraken_region_restricted_asset_skipped:{restricted_after_stop}",
             "region_restricted_assets": sorted(region_restricted_assets),
             "last_region_restriction": {
