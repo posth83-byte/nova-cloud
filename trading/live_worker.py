@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
 import os
+import re
 from decimal import Decimal, ROUND_DOWN, ROUND_UP, ROUND_HALF_UP
 import uuid
 from typing import Any
@@ -58,6 +59,18 @@ CENT = Decimal("0.01")
 
 class LiveWorkerError(RuntimeError):
     """A safe, fail-closed live worker error."""
+
+
+def _restricted_asset_from_kraken_error(error: Any) -> str | None:
+    """Extract an asset ticker only from Kraken's explicit regional trade restriction."""
+    message = str(error or "").upper()
+    if "EACCOUNT:INVALID PERMISSIONS" not in message:
+        return None
+    match = re.search(
+        r":([A-Z0-9]{2,20})\s+TRADING RESTRICTED FOR\s+[A-Z]{2}\b",
+        message,
+    )
+    return match.group(1) if match else None
 
 
 def _d(value: Any) -> Decimal:
@@ -262,9 +275,9 @@ def run_live_tick() -> dict[str, Any]:
     worker["last_tick_at"] = now.isoformat()
     state["worker"] = worker
 
-    # One-time migration: clear the legacy automatic 2% stop stored by older
-    # releases. The daily-loss stop is removed; manual stop and 10% drawdown
-    # protection remain active.
+    # One-time migration: clear the legacy automatic 2% daily-loss stop.
+    # Portfolio drawdown no longer disables rotation; manual emergency stops
+    # and unrelated execution failures still remain fail-closed.
     daily_loss_reason = "Dagens förlustgräns på 2 procent är nådd."
     if state.get("emergency_stop") and state.get("stop_reason") == daily_loss_reason:
         state["enabled"] = True
@@ -287,6 +300,33 @@ def run_live_tick() -> dict[str, Any]:
     if "daily_loss_limit_pct" in risk_settings:
         risk_settings.pop("daily_loss_limit_pct", None)
         state["risk"] = risk_settings
+        revision = save_live_state(state, revision)
+
+    # A regional asset restriction is market-specific, not an account-wide
+    # permission failure. Recover only this exact Kraken error, remember the
+    # restricted asset, and let the worker continue with other markets.
+    restricted_after_stop = _restricted_asset_from_kraken_error(state.get("stop_reason"))
+    if state.get("emergency_stop") and restricted_after_stop:
+        region_restricted_assets = set(
+            str(asset).upper()
+            for asset in worker.get("region_restricted_assets", [])
+        )
+        region_restricted_assets.add(restricted_after_stop)
+        state["enabled"] = True
+        state["emergency_stop"] = False
+        state["stop_reason"] = None
+        worker.update({
+            "status": "running",
+            "last_error": None,
+            "last_blocker": f"kraken_region_restricted_asset_skipped:{restricted_after_stop}",
+            "region_restricted_assets": sorted(region_restricted_assets),
+            "last_region_restriction": {
+                "asset": restricted_after_stop,
+                "detected_at": now.isoformat(),
+                "source": "recovered_from_market_specific_kraken_error",
+            },
+        })
+        state["worker"] = worker
         revision = save_live_state(state, revision)
 
     # Only auto-clear the exact transient stop emitted by the previous
@@ -461,6 +501,10 @@ def run_live_tick() -> dict[str, Any]:
         eligible = []
         market_minimums_eur: list[Decimal] = []
         position_symbols = {str(symbol).upper() for symbol in positions}
+        region_restricted_assets = set(
+            str(asset).upper()
+            for asset in worker.get("region_restricted_assets", [])
+        )
         for row in markets:
             try:
                 ask, bid = _d(row["ask"]), _d(row["bid"])
@@ -473,6 +517,12 @@ def run_live_tick() -> dict[str, Any]:
             if ask <= ZERO or bid <= ZERO or ask < bid:
                 continue
             held_position = str(row.get("symbol", "")).upper() in position_symbols
+            base_asset = str(
+                row.get("base_asset")
+                or str(row.get("symbol", "")).split("/", 1)[0]
+            ).upper()
+            if base_asset in region_restricted_assets and not held_position:
+                continue
             # A held position may be monitored even when turnover is below the
             # entry threshold. Keep the spread ceiling as an execution-quality
             # guard; never let a weak market block unrelated positions.
@@ -561,6 +611,18 @@ def run_live_tick() -> dict[str, Any]:
                 else None
             )
             if side is None:
+                continue
+            base_asset = str(
+                market.get("base_asset")
+                or symbol.split("/", 1)[0]
+            ).upper()
+            if base_asset in region_restricted_assets:
+                actions.append({
+                    "symbol": symbol,
+                    "side": side,
+                    "result": "market_blocked_by_kraken_region",
+                    "detail": "Kraken tillåter inte handel med den här tillgången för kontots region.",
+                })
                 continue
             if side == "buy" and has_fresh_negative_news(
                 news_by_symbol.get(symbol.upper().split("/", 1)[0], [])
@@ -672,9 +734,32 @@ def run_live_tick() -> dict[str, Any]:
                 raise LiveWorkerError(
                     "En öppen Kraken-order upptäcktes precis före orderläggning. Livehandeln stoppas."
                 )
-            validation = validate_limit_order(
-                pair=pair, side=side, volume=qty, price=limit_price
-            )
+            try:
+                validation = validate_limit_order(
+                    pair=pair, side=side, volume=qty, price=limit_price
+                )
+            except KrakenPrivateAPIError as exc:
+                restricted_asset = _restricted_asset_from_kraken_error(exc)
+                if not restricted_asset:
+                    raise
+                region_restricted_assets.add(restricted_asset)
+                worker["region_restricted_assets"] = sorted(region_restricted_assets)
+                worker["last_region_restriction"] = {
+                    "asset": restricted_asset,
+                    "symbol": symbol,
+                    "side": side,
+                    "detected_at": now.isoformat(),
+                    "source": "kraken_order_validation",
+                }
+                state["worker"] = worker
+                revision = save_live_state(state, revision)
+                actions.append({
+                    "symbol": symbol,
+                    "side": side,
+                    "result": "market_blocked_by_kraken_region",
+                    "detail": "Kraken begränsar den här tillgången i kontots region; övriga marknader fortsätter.",
+                })
+                continue
             if not validation.get("validated"):
                 raise LiveWorkerError("Kraken godkände inte ordervalideringen.")
             result = execute_journaled_limit_order(
@@ -745,6 +830,8 @@ def run_live_tick() -> dict[str, Any]:
             for row in actions
         ):
             last_blocker = "position_balance_reconciliation_required"
+        elif any(row.get("result") == "market_blocked_by_kraken_region" for row in actions):
+            last_blocker = "kraken_region_restricted_assets_skipped"
         elif actions:
             last_blocker = "signal_blocked_by_position_or_exchange_minimum"
         else:
@@ -775,6 +862,7 @@ def run_live_tick() -> dict[str, Any]:
             "last_buying_enabled": True,
             "last_selling_enabled": True,
             "last_exchange_holdings_reconciled": sorted(imported_holdings),
+            "region_restricted_assets": sorted(region_restricted_assets),
         })
         state["worker"] = worker
         revision = save_live_state(state, revision)
