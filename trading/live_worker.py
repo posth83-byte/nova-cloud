@@ -15,6 +15,8 @@ from typing import Any
 from trading.kraken_monitor import KrakenPublicAPIError, fetch_ohlc_candles, scan_markets
 from trading.strategy import StrategyDataError, fetch_eur_sek_rate
 from trading.opportunity_radar import rank_opportunities
+from trading.news_radar import build_news_radar
+from trading.intraday_intelligence import build_news_symbol_map, news_priority_adjustment, has_fresh_negative_news
 from trading.worker import (
     _cross_signal, _momentum_entry_signal, _momentum_exit_signal,
     _select_watchlist, MAX_WATCHLIST,
@@ -476,7 +478,17 @@ def run_live_tick() -> dict[str, Any]:
             eligible, equity_sek=max(float(available_sek), 0.01),
             eur_sek=float(rate), limit=max(1, len(eligible)),
         ) if eligible else {"candidates": []}
-        radar_scores = {row["symbol"]: float(row["score"]) for row in radar["candidates"]}
+        # Refresh free public headlines on every five-minute tick. News can
+        # reprioritize the watchlist and veto a new buy on a fresh negative
+        # catalyst, but it can never create a buy signal or block an exit.
+        news = build_news_radar(limit=50)
+        news_by_symbol = build_news_symbol_map(news.get("headlines") or [])
+        radar_scores = {
+            row["symbol"]: float(row["score"]) + news_priority_adjustment(
+                news_by_symbol.get(str(row["symbol"]).upper(), [])
+            )
+            for row in radar["candidates"]
+        }
         eligible.sort(key=lambda row: (
             -radar_scores.get(str(row.get("symbol", "")).upper(), 0.0),
             float(row.get("spread_pct") or 99),
@@ -497,7 +509,7 @@ def run_live_tick() -> dict[str, Any]:
             if not market:
                 continue
             history = fetch_ohlc_candles(
-                symbol, interval=60, api_pair=market.get("api_pair"),
+                symbol, interval=5, api_pair=market.get("api_pair"),
                 min_order_qty=market.get("min_order_qty"),
                 min_cost_eur=market.get("min_cost_quote"),
             )
@@ -522,6 +534,15 @@ def run_live_tick() -> dict[str, Any]:
                 else None
             )
             if side is None:
+                continue
+            if side == "buy" and has_fresh_negative_news(
+                news_by_symbol.get(symbol.upper(), [])
+            ):
+                actions.append({
+                    "symbol": symbol,
+                    "result": "buy_blocked_fresh_negative_news",
+                    "detail": "Nyhetsradarn hittade en färsk negativ händelse; befintliga innehav får fortfarande säljsignaler.",
+                })
                 continue
 
             pair = str(market.get("api_pair") or "").upper()
@@ -707,6 +728,10 @@ def run_live_tick() -> dict[str, Any]:
             "last_error": None,
             "last_fx": fx,
             "last_markets_found": len(markets),
+            "last_candle_interval_minutes": 5,
+            "last_news_status": news.get("status", "unavailable"),
+            "last_news_headline_count": int(news.get("headline_count") or 0),
+            "last_news_feeds": news.get("feeds") or [],
             "last_markets_eligible": len(eligible),
             "last_markets_scanned": len(watch),
             "last_candles_evaluated": evaluated,
