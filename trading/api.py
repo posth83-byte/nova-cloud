@@ -22,6 +22,7 @@ from trading.strategy import StrategyDataError, build_strategy_preview, fetch_eu
 from trading.worker import run_paper_tick
 from trading.opportunity_radar import rank_opportunities
 from trading.news_radar import build_news_radar
+from trading.news_context import enrich_opportunities_with_news
 from trading.live_worker import run_live_tick
 from trading.live_store import (
     LiveStoreError,
@@ -476,6 +477,9 @@ async def live_dashboard(request: Request, x_trade_dashboard_token: str | None =
         )
         # Independent, read-only RSS scan; does not touch the live worker or order state.
         news_radar = build_news_radar()
+        radar["candidates"] = enrich_opportunities_with_news(
+            radar.get("candidates", []), news_radar
+        )
         intents = list_recent_order_intents(30)
         kraken_closed_orders = get_recent_closed_orders(50)
         orders_enabled = _live_orders_enabled(state)
