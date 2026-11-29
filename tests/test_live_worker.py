@@ -181,11 +181,11 @@ class LiveWorkerTests(unittest.TestCase):
 
     def test_live_tick_journals_one_approved_momentum_buy_and_books_fill(self):
         state = dict(self.state)
-        # A substantial intraday decline below the old 2% threshold must not
-        # prevent a valid buy while the separate 10% hard drawdown is intact.
+        # Even after a 20% portfolio drawdown, a valid rotation buy may use
+        # free cash; total exposure remains capped by current marked equity.
         state["day_key"] = live_worker.datetime.now(live_worker.timezone.utc).date().isoformat()
         state["day_start_equity_sek"] = "410.00"
-        state["peak_equity_sek"] = "430.00"
+        state["peak_equity_sek"] = "500.00"
         market = {
             "symbol": "LINK/EUR", "api_pair": "LINKEUR",
             "base_asset": "LINK", "last": 10.0, "ask": 10.0, "bid": 9.99,
@@ -337,7 +337,7 @@ class LiveWorkerTests(unittest.TestCase):
         self.assertFalse(state["emergency_stop"])
         self.assertTrue(state["enabled"])
         self.assertNotIn("buy_blocked_reason", state)
-        self.assertEqual(result["buying_enabled"], False)
+        self.assertEqual(result["buying_enabled"], True)
         self.assertEqual(result["selling_enabled"], True)
         self.assertEqual(result["selling_enabled"], True)
         self.assertNotIn("daily_loss_review", result)
