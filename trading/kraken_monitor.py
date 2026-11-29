@@ -147,8 +147,8 @@ def fetch_ohlc_candles(
 ) -> dict[str, Any]:
     """Fetch closed public Kraken OHLC candles for one listed EUR market."""
     symbol = str(symbol or "").strip().upper()
-    if interval != 60:
-        raise ValueError("Endast 60-minutersljusstakar stöds i första versionen.")
+    if interval not in {1, 5, 15, 30, 60, 240, 1440}:
+        raise ValueError("Ogiltigt Kraken OHLC-intervall.")
     metadata = None
     if api_pair:
         altname = str(api_pair).strip()
