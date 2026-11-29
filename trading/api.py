@@ -474,7 +474,9 @@ async def live_dashboard(request: Request, x_trade_dashboard_token: str | None =
             eur_sek=float(rate),
             limit=15,
         )
-        # Independent, read-only RSS scan; does not touch the live worker or order state.\n        news_radar = build_news_radar()\n        intents = list_recent_order_intents(30)
+        # Independent, read-only RSS scan; does not touch the live worker or order state.
+        news_radar = build_news_radar()
+        intents = list_recent_order_intents(30)
         kraken_closed_orders = get_recent_closed_orders(50)
         orders_enabled = _live_orders_enabled(state)
         worker_status = dict(state.get("worker") or {})
@@ -520,7 +522,8 @@ async def live_dashboard(request: Request, x_trade_dashboard_token: str | None =
                 "fx": {"eur_sek": str(rate), "date": fx.get("date"), "source": fx.get("source")},
             },
             "opportunities": radar.get("candidates", []),
-            "news_intelligence": news_radar,\n            "trade_ai": {
+            "news_intelligence": news_radar,
+            "trade_ai": {
                 "live_enabled": bool(state.get("enabled")),
                 "server_gate_enabled": _live_server_gate_enabled(),
                 "orders_enabled": orders_enabled,
