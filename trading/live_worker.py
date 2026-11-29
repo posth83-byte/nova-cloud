@@ -16,7 +16,10 @@ from trading.kraken_monitor import KrakenPublicAPIError, fetch_ohlc_candles, sca
 from trading.strategy import StrategyDataError, fetch_eur_sek_rate
 from trading.opportunity_radar import rank_opportunities
 from trading.news_radar import build_news_radar
-from trading.intraday_intelligence import build_news_symbol_map, news_priority_adjustment, has_fresh_negative_news
+from trading.intraday_intelligence import (
+    build_news_symbol_map, news_priority_adjustment, has_fresh_negative_news,
+    should_take_profit_exit,
+)
 from trading.worker import (
     _cross_signal, _momentum_entry_signal, _momentum_exit_signal,
     _select_watchlist, MAX_WATCHLIST,
@@ -150,6 +153,7 @@ def _apply_intent_fill(
                 "quantity": format(new_qty, "f"),
                 "cost_basis_sek": format(total_basis / new_qty, "f"),
                 "base_asset": str(intent.get("base_asset") or old.get("base_asset") or ""),
+                "opened_at": str(old.get("opened_at") or intent.get("updated_at") or datetime.now(timezone.utc).isoformat()),
                 **({
                     "basis_estimated": True,
                     "reconciled_from_kraken_balance": bool(
@@ -377,12 +381,18 @@ def run_live_tick() -> dict[str, Any]:
                 "quantity": format(actual_quantity, "f"),
                 "cost_basis_sek": format(estimated_basis, "f"),
                 "base_asset": base_asset,
+                "opened_at": now.isoformat(),
                 "basis_estimated": True,
                 "reconciled_from_kraken_balance": True,
             }
             imported_holdings.append(symbol)
+        # Legacy positions without a reliable acquisition timestamp receive a
+        # conservative 15-minute grace period from first observation.
+        for position in positions.values():
+            if isinstance(position, dict) and not position.get("opened_at"):
+                position["opened_at"] = now.isoformat()
+        state["positions"] = positions
         if imported_holdings:
-            state["positions"] = positions
             worker = dict(state.get("worker") or {})
             worker["last_exchange_reconciliation"] = {
                 "timestamp": now.isoformat(),
@@ -526,8 +536,23 @@ def run_live_tick() -> dict[str, Any]:
                 candles, after_timestamp=last_processed
             )
             position = positions.get(symbol)
+            take_profit_exit = bool(position) and should_take_profit_exit(
+                position,
+                bid_eur=float(market.get("bid") or 0),
+                eur_sek=float(rate),
+                fee_rate=float(risk.get("fee_rate") or 0.004),
+                now=now,
+                min_hold_minutes=15.0,
+                min_profit_sek=1.0,
+                min_profit_pct=0.01,
+                sell_price_buffer_pct=float(SELL_IOC_PRICE_BUFFER),
+            )
             side = (
-                "sell" if position and (cross_down or _momentum_exit_signal(candles, after_timestamp=last_processed))
+                "sell" if position and (
+                    cross_down
+                    or _momentum_exit_signal(candles, after_timestamp=last_processed)
+                    or take_profit_exit
+                )
                 else "buy" if not position and (
                     cross_up or _momentum_entry_signal(candles, after_timestamp=last_processed)
                 )
@@ -697,6 +722,11 @@ def run_live_tick() -> dict[str, Any]:
                 "symbol": symbol, "side": "live_" + side,
                 "filled_quantity": result.get("vol_exec", "0"),
                 "order_id": client_id,
+                **({
+                    "reason": "15m_net_profit_target"
+                    if side == "sell" and take_profit_exit
+                    else "trend_or_momentum_exit"
+                } if side == "sell" else {}),
             })
             order_sent = True
 

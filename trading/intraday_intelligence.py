@@ -42,3 +42,49 @@ def news_priority_adjustment(headlines: list[dict[str, Any]]) -> float:
     positive = sum(str(item.get("sentiment") or "").lower() == "positive" for item in fresh)
     negative = sum(str(item.get("sentiment") or "").lower() == "negative" for item in fresh)
     return max(-12.0, min(8.0, positive * 4.0 - negative * 8.0))
+
+
+def should_take_profit_exit(
+    position: dict[str, Any],
+    *,
+    bid_eur: float,
+    eur_sek: float,
+    fee_rate: float,
+    now,
+    min_hold_minutes: float = 15.0,
+    min_profit_sek: float = 1.0,
+    min_profit_pct: float = 0.01,
+    sell_price_buffer_pct: float = 0.005,
+) -> bool:
+    """Exit after the minimum hold only when conservative net proceeds clear a small target."""
+    from datetime import datetime, timezone
+
+    try:
+        opened = datetime.fromisoformat(str(position.get("opened_at") or ""))
+        if opened.tzinfo is None:
+            opened = opened.replace(tzinfo=timezone.utc)
+        current = now if now.tzinfo else now.replace(tzinfo=timezone.utc)
+        age_minutes = (current - opened).total_seconds() / 60.0
+        quantity = float(position["quantity"])
+        cost_basis_per_unit = float(position["cost_basis_sek"])
+        bid = float(bid_eur)
+        fx = float(eur_sek)
+        fee = float(fee_rate)
+        buffer = float(sell_price_buffer_pct)
+    except (KeyError, TypeError, ValueError, OverflowError):
+        return False
+
+    values = (age_minutes, quantity, cost_basis_per_unit, bid, fx, fee, buffer)
+    if any(not __import__("math").isfinite(value) for value in values):
+        return False
+    if age_minutes < min_hold_minutes or quantity <= 0 or cost_basis_per_unit <= 0:
+        return False
+    if bid <= 0 or fx <= 0 or not 0 <= fee < 1 or not 0 <= buffer < 1:
+        return False
+
+    cost_total_sek = quantity * cost_basis_per_unit
+    # Use the same conservative price collar as the IOC sell order, then
+    # deduct the expected exchange fee before comparing net realized value.
+    net_sell_value_sek = quantity * bid * (1.0 - buffer) * fx * (1.0 - fee)
+    required_profit_sek = max(min_profit_sek, cost_total_sek * min_profit_pct)
+    return net_sell_value_sek - cost_total_sek >= required_profit_sek

@@ -2,6 +2,7 @@ from trading.intraday_intelligence import (
     build_news_symbol_map,
     has_fresh_negative_news,
     news_priority_adjustment,
+    should_take_profit_exit,
 )
 
 
@@ -45,3 +46,37 @@ def test_missing_or_invalid_news_age_is_not_fresh():
     assert news_priority_adjustment([
         {"sentiment": "positive", "age_hours": "bad"}
     ]) == 0.0
+
+
+def test_15_minute_exit_requires_conservative_net_profit_after_fees():
+    from datetime import datetime, timedelta, timezone
+
+    now = datetime.now(timezone.utc)
+    position = {
+        "opened_at": (now - timedelta(minutes=16)).isoformat(),
+        "quantity": "10",
+        "cost_basis_sek": "10.00",
+    }
+    # 1.5 EUR bid * 11 SEK/EUR, less the 0.5% sell collar and 0.4% fee
+    # gives 163.36 SEK, comfortably above the 101 SEK target basis + 1%.
+    assert should_take_profit_exit(
+        position, bid_eur=1.5, eur_sek=11.0, fee_rate=0.004, now=now
+    )
+
+
+def test_15_minute_exit_does_not_force_a_loss_or_sell_too_early():
+    from datetime import datetime, timedelta, timezone
+
+    now = datetime.now(timezone.utc)
+    position = {
+        "opened_at": (now - timedelta(minutes=14)).isoformat(),
+        "quantity": "10",
+        "cost_basis_sek": "10.00",
+    }
+    assert not should_take_profit_exit(
+        position, bid_eur=0.9, eur_sek=11.0, fee_rate=0.004, now=now
+    )
+    position["opened_at"] = (now - timedelta(minutes=20)).isoformat()
+    assert not should_take_profit_exit(
+        position, bid_eur=0.9, eur_sek=11.0, fee_rate=0.004, now=now
+    )
