@@ -46,6 +46,49 @@ class LiveWorkerTests(unittest.TestCase):
             )
         )
 
+    def test_region_restricted_asset_error_recovers_only_that_market(self):
+        state = dict(self.state)
+        state["enabled"] = False
+        state["emergency_stop"] = True
+        state["stop_reason"] = (
+            "Kraken API: EAccount:Invalid permissions:BASED trading restricted for SE."
+        )
+
+        def save(updated, revision):
+            return revision + 1
+
+        with (
+            patch.dict("os.environ", {"TRADE_LIVE_ENABLED": "true"}),
+            patch.object(live_worker, "load_or_create_live_state", return_value=(state, 1)),
+            patch.object(live_worker, "_acquire_lease", side_effect=lambda s, r, n: (s, r + 1, "lease")),
+            patch.object(live_worker, "fetch_eur_sek_rate", return_value={
+                "rate": 11.0, "age_days": 0, "date": "2026-11-29",
+            }),
+            patch.object(live_worker, "run_read_only_preflight", return_value={
+                "connected": True, "open_orders_clear": True,
+            }),
+            patch.object(live_worker, "get_account_balances", return_value={"ZEUR": "10"}),
+            patch.object(live_worker, "list_unapplied_order_intents", return_value=[]),
+            patch.object(live_worker, "scan_markets", return_value={"markets": []}),
+            patch.object(live_worker, "rank_opportunities", return_value={"candidates": []}),
+            patch.object(live_worker, "build_news_radar", return_value={
+                "headlines": [], "status": "no_fresh_matched_headlines",
+                "headline_count": 0, "feeds": [],
+            }),
+            patch.object(live_worker, "_select_watchlist", return_value=(set(), 0)),
+            patch.object(live_worker, "save_live_state", side_effect=save),
+        ):
+            result = live_worker.run_live_tick()
+
+        self.assertTrue(result["ok"], result)
+        self.assertEqual(result["status"], "running")
+        self.assertTrue(state["enabled"])
+        self.assertFalse(state["emergency_stop"])
+        self.assertIsNone(state["stop_reason"])
+        self.assertEqual(state["worker"]["region_restricted_assets"], ["BASED"])
+        self.assertTrue(result["buying_enabled"])
+        self.assertTrue(result["selling_enabled"])
+
     def test_confirmed_buy_fill_updates_live_cash_and_cost_basis(self):
         intent = {
             "client_order_id": "a" * 32,
