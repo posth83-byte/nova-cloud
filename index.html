@@ -1324,7 +1324,7 @@ ox-spelutvecklare. Från spelidé och värld till Luau-kod, system, testning och
 <div class="trade-dashboard" id="tradeDashboardContent" hidden>
 <div class="trade-dashboard-head"><span id="tradeUpdatedAt">Väntar på kontodata…</span><span class="trade-status" id="tradeWorkerStatus">● KONTROLLERAR TEAMET</span><button class="trade-lock" type="button" onclick="lockTradeDashboard()">LÅS</button></div>
 <div class="trade-metrics"><div class="trade-metric primary"><small>HELA KRAKEN-KONTOT</small><strong id="tradeTotalValue">—</strong><em id="tradeTotalValueEur"></em></div><div class="trade-metric"><small>TILLGÄNGLIGT FÖR TRADE AI</small><strong id="tradeAvailable">—</strong><em id="tradeAvailableEur"></em></div><div class="trade-metric"><small>INVESTERAT</small><strong id="tradeInvested">—</strong><em id="tradePositionCount"></em></div><div class="trade-metric"><small>TOTALT RESULTAT</small><strong id="tradeDailyPnl">—</strong><em id="tradeRealizedPnl"></em></div></div>
-<div class="trade-grid"><section class="trade-panel"><h3>AKTIVA INNEHAV</h3><div id="tradePositions"></div><h3>ORDER & AFFÄRER</h3><div id="tradeHistory"></div></section><section class="trade-panel"><h3>KRAKEN / SALDO PER TILLGÅNG</h3><div id="tradeAssets"></div><div id="tradeValuationWarning"></div><h3>MÖJLIGHETSRADAR</h3><div id="tradeRadar"></div><h3>SYSTEM & RISKKONTROLL</h3><div id="tradeSystemInfo"></div></section></div></div></section>
+<div class="trade-grid"><section class="trade-panel"><h3>AKTIVA INNEHAV</h3><div id="tradePositions"></div><h3>ORDER & AFFÄRER</h3><div id="tradeHistory"></div></section><section class="trade-panel"><h3>KRAKEN / SALDO PER TILLGÅNG</h3><div id="tradeAssets"></div><div id="tradeValuationWarning"></div><h3>MÖJLIGHETSRADAR</h3><div id="tradeRadar"></div><h3>NYHETSINTELLIGENS · SENASTE 72H</h3><div id="tradeNewsRadar"></div><h3>SYSTEM & RISKKONTROLL</h3><div id="tradeSystemInfo"></div></section></div></div></section>
 <div class="system-footer">JARVIS × NOVA × WEBMASTER<br>PRIVATE ARTIFICIAL INTELLIGENCE NETWORK<br>ALL SYSTEMS CONNECTED THROUGH NOVA CLOUD</div>
 </main>
 
@@ -3028,7 +3028,7 @@ function renderTradeDashboard(data){
  const ordersEnabled=Boolean(data.orders_enabled??team.orders_enabled);
  $("tradeWorkerStatus").textContent=team.emergency_stop?"● NÖDSTOPP":ordersEnabled?"● LIVEORDER AKTIVA":team.live_enabled?"● LIVE PÅ · ORDER SPÄRRADE":"● LIVEHANDEL PAUSAD";
  $("tradeWorkerStatus").style.color=team.emergency_stop?"#ff8b8b":ordersEnabled?"#8ce9bc":"#ffca91";
- renderTradeAssets(account,positions,fxRate);renderTradePositions(positions,account.assets||[],fxRate);renderTradeHistory(team,account);renderTradeRadar(data.opportunities||[]);
+ renderTradeAssets(account,positions,fxRate);renderTradePositions(positions,account.assets||[],fxRate);renderTradeHistory(team,account);renderTradeRadar(data.opportunities||[]);renderTradeNews(data.news_intelligence||{});
  const worker=team.worker||{},risk=team.risk||{};
  $("tradeSystemInfo").innerHTML=
   "<div>Senaste lyckade körning: <b>"+tradeEscape(tradeTime(worker.last_success_at))+"</b></div>"+
@@ -3165,6 +3165,28 @@ function renderTradeHistory(team,account){
   const filled=Number(intent.filled_volume)||0,closed=String(intent.status||"").toLowerCase()==="closed"&&filled>0;
   const small=document.createElement("small");small.textContent=tradeTime(intent.created_at)+" · "+(closed?"AVSLUT BEKRÄFTAT":intent.status||"okänd status")+" · Fyllt "+tradeNumber(intent.filled_volume,8)+" · Kostnad "+tradeNumber(intent.fill_cost_eur,4)+" EUR · Avgift "+tradeNumber(intent.fee_eur,4)+" EUR";
   left.append(side,small);const right=document.createElement("span");right.textContent=intent.ledger_applied?"BOKFÖRD":closed?"VÄNTAR PÅ BOKFÖRING":"AVSTÄMNING";row.append(left,right);target.append(row);
+ });
+}
+function renderTradeNews(news){
+ const target=$("tradeNewsRadar");if(!target)return;target.replaceChildren();
+ const feeds=Array.isArray(news.feeds)?news.feeds:[];
+ const status=document.createElement("div");status.className="trade-muted";
+ status.textContent="Källor: "+(feeds.length?feeds.map(f=>f.source+" ("+(f.status==="ok"?"ansluten":"ej tillgänglig")+")").join(" · "):"väntar på data")+" · "+(news.headline_count||0)+" relevanta rubriker";
+ target.append(status);
+ const headlines=Array.isArray(news.headlines)?news.headlines:[];
+ if(!headlines.length){const empty=document.createElement("div");empty.className="trade-muted";empty.textContent="Inga färska, matchade nyheter just nu. Det påverkar inte den pågående handeln.";target.append(empty);return}
+ headlines.slice(0,8).forEach(item=>{
+  const row=document.createElement("div");row.className="trade-radar-row";
+  const left=document.createElement("div"),title=document.createElement("b");title.textContent=(item.symbols||[]).join(", ")+" · "+(item.title||"Nyhet");
+  const detail=document.createElement("small");detail.textContent=(item.sentiment==="positive"?"POSITIV SIGNAL":item.sentiment==="negative"?"NEGATIV RISK":"OKLAR SIGNAL")+" · "+(item.source||"Källa")+" · "+(item.age_hours===null?"okänd ålder":tradeNumber(item.age_hours,1)+" h")+" · relevans "+tradeNumber(item.relevance_score,0)+"/100";
+  const note=document.createElement("small");note.textContent=item.interpretation||"Rubrikbaserad signal – inte en prognos.";
+  left.append(title,detail,note);
+  const right=document.createElement("span");right.textContent=(item.sentiment==="positive"?"↑":item.sentiment==="negative"?"↓":"·");
+  row.append(left,right);
+  if(typeof item.url==="string"&&item.url.startsWith("https://")){
+   const link=document.createElement("a");link.href=item.url;link.target="_blank";link.rel="noopener noreferrer";link.textContent="Öppna källa";link.className="trade-muted";left.append(link);
+  }
+  target.append(row);
  });
 }
 function renderTradeRadar(candidates){
