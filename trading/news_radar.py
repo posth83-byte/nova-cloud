@@ -40,13 +40,13 @@ ALIASES = {
     "ETC": ("ethereum classic", "etc"),
 }
 POSITIVE = (
-    "approval", "approved", "partnership", " интеграция", "integration",
+    "approval", "approved", "partnership", "integration",
     "adoption", "launch", "launched", "upgrade", "mainnet", "listing",
-    "investment", "funding", "突破", "surge", "rally", "record high",
-    "bullish", "inflows", "etf", "acquisition", "合作", "expansion",
+    "investment", "funding", "surge", "rally", "record high",
+    "bullish", "inflows", "etf", "acquisition", "expansion",
 )
 NEGATIVE = (
-    "hack", "hacked", "exploit", "漏洞", "lawsuit", "sued", "ban",
+    "hack", "hacked", "exploit", "lawsuit", "sued", "ban",
     "banned", "investigation", "sec charges", "breach", "outage",
     "delisting", "insolvency", "bankruptcy", "fraud", "scam",
     "liquidation", "bearish", "outflows", "stolen",
@@ -107,7 +107,7 @@ def _read_feed(name: str, url: str) -> list[dict[str, Any]]:
         published = _parse_date(_text(node, ("pubdate", "published", "updated", "date")))
         if title:
             rows.append({
-                "source": name, "title": re.sub(r"\\s+", " ", title)[:300],
+                "source": name, "title": re.sub(r"\s+", " ", title)[:300],
                 "summary": re.sub(r"<[^>]+>", " ", description)[:500],
                 "url": link, "published_at": published.isoformat() if published else None,
                 "_published": published,
@@ -129,7 +129,7 @@ def build_news_radar(*, limit: int = 20) -> dict[str, Any]:
     seen: set[str] = set()
     ranked = []
     for item in fetched:
-        key = re.sub(r"\\W+", "", item["title"].lower())
+        key = re.sub(r"\W+", "", item["title"].lower())
         if not key or key in seen:
             continue
         seen.add(key)
