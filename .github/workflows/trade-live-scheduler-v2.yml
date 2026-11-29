@@ -8,9 +8,10 @@ on:
   schedule:
     # This workflow is the canonical live scheduler identity accepted by the API.
     # A push to this file also emits one guarded catch-up tick after deployment.
-    # Run away from the top of the hour; frequent ticks let the worker
-    # notice each newly closed hourly candle promptly. The API now accepts this workflow identity. Processed-candle
-    # cursors and order journaling prevent duplicate orders.
+    # Run every five minutes so the worker evaluates each newly closed
+    # five-minute candle promptly. Updating this workflow also triggers one
+    # guarded catch-up tick after a deployment. Processed-candle cursors and
+    # order journaling prevent duplicate orders.
     - cron: "*/5 * * * *"
   workflow_dispatch:
     inputs:
