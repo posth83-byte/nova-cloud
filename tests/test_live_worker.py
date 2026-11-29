@@ -28,6 +28,24 @@ class LiveWorkerTests(unittest.TestCase):
             "worker": {},
         }
 
+    def test_kraken_region_restriction_parser_only_accepts_explicit_asset_error(self):
+        self.assertEqual(
+            live_worker._restricted_asset_from_kraken_error(
+                "Kraken API: EAccount:Invalid permissions:BASED trading restricted for SE."
+            ),
+            "BASED",
+        )
+        self.assertIsNone(
+            live_worker._restricted_asset_from_kraken_error(
+                "Kraken API: EAccount:Invalid permissions:Insufficient funds"
+            )
+        )
+        self.assertIsNone(
+            live_worker._restricted_asset_from_kraken_error(
+                "Kraken privat API kunde inte verifieras (TimeoutError)."
+            )
+        )
+
     def test_confirmed_buy_fill_updates_live_cash_and_cost_basis(self):
         intent = {
             "client_order_id": "a" * 32,
