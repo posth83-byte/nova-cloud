@@ -485,7 +485,7 @@ def run_live_tick() -> dict[str, Any]:
         news_by_symbol = build_news_symbol_map(news.get("headlines") or [])
         radar_scores = {
             row["symbol"]: float(row["score"]) + news_priority_adjustment(
-                news_by_symbol.get(str(row["symbol"]).upper(), [])
+                news_by_symbol.get(str(row["symbol"]).upper().split("/", 1)[0], [])
             )
             for row in radar["candidates"]
         }
@@ -536,7 +536,7 @@ def run_live_tick() -> dict[str, Any]:
             if side is None:
                 continue
             if side == "buy" and has_fresh_negative_news(
-                news_by_symbol.get(symbol.upper(), [])
+                news_by_symbol.get(symbol.upper().split("/", 1)[0], [])
             ):
                 actions.append({
                     "symbol": symbol,
