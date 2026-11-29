@@ -445,10 +445,12 @@ def run_live_tick() -> dict[str, Any]:
             state["day_start_equity_sek"] = format(_round_money(equity), "f")
         peak = max(_d(state.get("peak_equity_sek") or "200"), equity)
         state["peak_equity_sek"] = format(_round_money(peak), "f")
-        # A portfolio drawdown is a reason to stop opening new risk, not to
-        # disable exits. Keep scanning existing holdings and allow valid sells
-        # so the worker can reduce exposure and recover available cash.
-        drawdown_buy_blocked = equity <= peak * Decimal("0.90")
+        # A drawdown must not freeze portfolio rotation. The worker may still
+        # buy a qualified replacement asset with available cash, but the
+        # existing equity-based exposure ceiling below prevents it from
+        # increasing total invested exposure beyond current portfolio equity.
+        drawdown_pct = max(ZERO, (peak - equity) / peak) if peak > ZERO else ZERO
+        drawdown_buy_blocked = False
         risk = state["risk"]
         # Dynamic ceiling: all current EUR cash plus live positions, bounded
         # by the actual marked live portfolio equity rather than a fixed seed.
@@ -575,9 +577,6 @@ def run_live_tick() -> dict[str, Any]:
                 raise LiveWorkerError("Kraken saknar giltig API-paridentifierare.")
             base_asset = str(market.get("base_asset") or "")
             if side == "buy":
-                if drawdown_buy_blocked:
-                    actions.append({"symbol": symbol, "result": "buy_blocked_portfolio_drawdown"})
-                    continue
                 if len(positions) >= MAX_OPEN_POSITIONS:
                     actions.append({"symbol": symbol, "result": "max_positions"})
                     continue
@@ -746,8 +745,6 @@ def run_live_tick() -> dict[str, Any]:
             for row in actions
         ):
             last_blocker = "position_balance_reconciliation_required"
-        elif drawdown_buy_blocked:
-            last_blocker = "new_buys_blocked_by_portfolio_drawdown_existing_positions_still_monitored"
         elif actions:
             last_blocker = "signal_blocked_by_position_or_exchange_minimum"
         else:
@@ -773,8 +770,9 @@ def run_live_tick() -> dict[str, Any]:
             "processed_candles": dict(list(processed.items())[-100:]),
             "last_actions": actions[-MAX_WATCHLIST:],
             "last_equity_sek": format(_round_money(equity), "f"),
-            "last_drawdown_buy_blocked": bool(drawdown_buy_blocked),
-            "last_buying_enabled": not drawdown_buy_blocked,
+            "last_drawdown_buy_blocked": False,
+            "last_drawdown_pct": format(drawdown_pct * Decimal("100"), "f"),
+            "last_buying_enabled": True,
             "last_selling_enabled": True,
             "last_exchange_holdings_reconciled": sorted(imported_holdings),
         })
@@ -789,7 +787,7 @@ def run_live_tick() -> dict[str, Any]:
             "last_blocker": last_blocker,
             "revision": revision, "orders_enabled": True,
             "trading_mode": "live_spot",
-            "buying_enabled": not drawdown_buy_blocked,
+            "buying_enabled": True,
             "selling_enabled": True,
             "withdrawals_enabled": False,
         }
