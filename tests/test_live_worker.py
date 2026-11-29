@@ -28,6 +28,60 @@ class LiveWorkerTests(unittest.TestCase):
             "worker": {},
         }
 
+    def test_region_restricted_asset_is_parsed_only_from_exact_kraken_error(self):
+        self.assertEqual(
+            live_worker._restricted_asset_from_reason(
+                "Kraken API: EAccount:Invalid permissions: BASED trading restricted for SE"
+            ),
+            "BASED",
+        )
+        self.assertIsNone(
+            live_worker._restricted_asset_from_reason(
+                "Kraken API: EAPI:Invalid key"
+            )
+        )
+        self.assertIsNone(
+            live_worker._restricted_asset_from_reason(
+                "BASED trading restricted for US"
+            )
+        )
+
+    def test_exact_region_restriction_recovers_worker_and_persists_asset_exclusion(self):
+        state = dict(self.state)
+        state["enabled"] = False
+        state["emergency_stop"] = True
+        state["stop_reason"] = (
+            "Kraken API: EAccount:Invalid permissions: BASED trading restricted for SE"
+        )
+        saved = []
+        def save(updated, revision):
+            saved.append(dict(updated))
+            return revision + 1
+        with (
+            patch.dict("os.environ", {"TRADE_LIVE_ENABLED": "false"}),
+            patch.object(live_worker, "load_or_create_live_state", return_value=(state, 7)),
+            patch.object(live_worker, "save_live_state", side_effect=save),
+        ):
+            result = live_worker.run_live_tick()
+        self.assertEqual(result["status"], "server_gate_disabled")
+        self.assertTrue(state["enabled"])
+        self.assertFalse(state["emergency_stop"])
+        self.assertIsNone(state["stop_reason"])
+        self.assertIn("BASED", state["worker"]["restricted_assets"])
+        self.assertEqual(len(saved), 1)
+
+    def test_manual_emergency_stop_is_not_cleared_by_region_recovery(self):
+        self.state["enabled"] = False
+        self.state["emergency_stop"] = True
+        self.state["stop_reason"] = "Manuellt nödstopp."
+        with patch.object(
+            live_worker, "load_or_create_live_state", return_value=(self.state, 3)
+        ):
+            result = live_worker.run_live_tick()
+        self.assertEqual(result["status"], "emergency_stopped")
+        self.assertTrue(self.state["emergency_stop"])
+        self.assertFalse(self.state["enabled"])
+
     def test_confirmed_buy_fill_updates_live_cash_and_cost_basis(self):
         intent = {
             "client_order_id": "a" * 32,
