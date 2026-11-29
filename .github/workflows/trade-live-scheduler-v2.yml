@@ -37,7 +37,7 @@ concurrency:
 jobs:
   live-tick:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
       - name: Authenticate with GitHub OIDC and control guarded live worker
         env:
@@ -78,6 +78,13 @@ jobs:
               -H "Authorization: Bearer ${oidc_token}" \
               -H "Content-Type: application/json" -d '{}')"
             printf '%s\n' "$start_response"
+          fi
+
+          # On a workflow-file push, allow Render's automatic deployment to
+          # finish before the catch-up tick reaches the live worker.
+          if [[ "${GITHUB_EVENT_NAME:-}" == "push" ]]; then
+            echo "Waiting for Render deployment to finish before catch-up tick."
+            sleep 180
           fi
 
           # Deliberately no automatic retry: a timed-out tick must be reconciled
