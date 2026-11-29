@@ -9,7 +9,7 @@ from __future__ import annotations
 from datetime import datetime, timedelta, timezone
 import os
 import re
-from decimal Decimal, ROUND_DOWN, ROUND_UP, ROUND_HALF_UP
+from decimal import Decimal, ROUND_DOWN, ROUND_UP, ROUND_HALF_UP
 import uuid
 from typing import Any
 
