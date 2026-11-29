@@ -8,7 +8,8 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
 import os
-from decimal import Decimal, ROUND_DOWN, ROUND_UP, ROUND_HALF_UP
+import re
+from decimal Decimal, ROUND_DOWN, ROUND_UP, ROUND_HALF_UP
 import uuid
 from typing import Any
 
@@ -69,6 +70,16 @@ def _d(value: Any) -> Decimal:
 
 def _round_money(value: Decimal) -> Decimal:
     return value.quantize(CENT, rounding=ROUND_HALF_UP)
+
+
+def _restricted_asset_from_reason(reason: Any) -> str | None:
+    """Return a ticker only for Kraken's explicit country-restriction response."""
+    match = re.fullmatch(
+        r"Kraken API: EAccount:Invalid permissions: ([A-Z0-9]{2,20}) trading restricted for SE",
+        str(reason or "").strip(),
+        flags=re.IGNORECASE,
+    )
+    return match.group(1).upper() if match else None
 
 
 def _acquire_lease(
@@ -261,6 +272,33 @@ def run_live_tick() -> dict[str, Any]:
     worker = dict(state.get("worker") or {})
     worker["last_tick_at"] = now.isoformat()
     state["worker"] = worker
+
+    # Kraken may reject one asset because trading it is restricted in the
+    # account's jurisdiction. That is a market-level restriction, not a reason
+    # to disable all other Spot markets. Recover only this exact known stop,
+    # persist the rejected ticker, and keep it out of future order candidates.
+    restricted_asset = (
+        _restricted_asset_from_reason(state.get("stop_reason"))
+        if state.get("emergency_stop") else None
+    )
+    if restricted_asset:
+        worker = dict(state.get("worker") or {})
+        restricted_assets = {
+            str(item).upper() for item in worker.get("restricted_assets", [])
+            if str(item).strip()
+        }
+        restricted_assets.add(restricted_asset)
+        worker.update({
+            "restricted_assets": sorted(restricted_assets),
+            "status": "running",
+            "last_error": None,
+            "last_blocker": "regional_market_restriction_skipped",
+        })
+        state["worker"] = worker
+        state["enabled"] = True
+        state["emergency_stop"] = False
+        state["stop_reason"] = None
+        revision = save_live_state(state, revision)
 
     # One-time migration: clear the legacy automatic 2% stop stored by older
     # releases. The daily-loss stop is removed; manual stop and 10% drawdown
@@ -461,7 +499,17 @@ def run_live_tick() -> dict[str, Any]:
         eligible = []
         market_minimums_eur: list[Decimal] = []
         position_symbols = {str(symbol).upper() for symbol in positions}
+        restricted_assets = {
+            str(item).upper() for item in worker.get("restricted_assets", [])
+            if str(item).strip()
+        }
+        restricted_market_symbols: list[str] = []
         for row in markets:
+            base_asset = str(row.get("base_asset") or "").upper()
+            symbol = str(row.get("symbol") or "").upper()
+            if base_asset in restricted_assets:
+                restricted_market_symbols.append(symbol)
+                continue
             try:
                 ask, bid = _d(row["ask"]), _d(row["bid"])
                 spread = _d(row["spread_pct"])
@@ -672,9 +720,32 @@ def run_live_tick() -> dict[str, Any]:
                 raise LiveWorkerError(
                     "En öppen Kraken-order upptäcktes precis före orderläggning. Livehandeln stoppas."
                 )
-            validation = validate_limit_order(
-                pair=pair, side=side, volume=qty, price=limit_price
-            )
+            try:
+                validation = validate_limit_order(
+                    pair=pair, side=side, volume=qty, price=limit_price
+                )
+            except KrakenPrivateAPIError as exc:
+                # AddOrder with validate=true cannot place a real order. If
+                # Kraken explicitly rejects this ticker for Sweden, isolate
+                # that ticker and continue scanning unrelated markets.
+                rejected_asset = _restricted_asset_from_reason(str(exc))
+                if rejected_asset and rejected_asset == base_asset.upper():
+                    worker = dict(state.get("worker") or {})
+                    blocked = {
+                        str(item).upper() for item in worker.get("restricted_assets", [])
+                        if str(item).strip()
+                    }
+                    blocked.add(rejected_asset)
+                    worker["restricted_assets"] = sorted(blocked)
+                    state["worker"] = worker
+                    actions.append({
+                        "symbol": symbol,
+                        "result": "market_restricted_in_region",
+                        "detail": "Kraken har begränsat denna marknad för kontots region; övriga marknader fortsätter.",
+                    })
+                    revision = save_live_state(state, revision)
+                    continue
+                raise
             if not validation.get("validated"):
                 raise LiveWorkerError("Kraken godkände inte ordervalideringen.")
             result = execute_journaled_limit_order(
@@ -775,6 +846,11 @@ def run_live_tick() -> dict[str, Any]:
             "last_buying_enabled": True,
             "last_selling_enabled": True,
             "last_exchange_holdings_reconciled": sorted(imported_holdings),
+            "last_restricted_markets": sorted(set(restricted_market_symbols) | {
+                str(action.get("symbol") or "").upper()
+                for action in actions
+                if action.get("result") == "market_restricted_in_region"
+            }),
         })
         state["worker"] = worker
         revision = save_live_state(state, revision)
