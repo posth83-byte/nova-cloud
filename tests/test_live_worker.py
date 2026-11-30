@@ -501,10 +501,6 @@ class LiveWorkerTests(unittest.TestCase):
         markets.assert_not_called()
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
     def test_live_watchlist_keeps_fast_lane_and_scans_oldest_markets_first(self):
         candidates = [
             {"symbol": f"COIN{i}/EUR"} for i in range(8)
@@ -538,3 +534,7 @@ if __name__ == "__main__":
         self.assertIn("COIN0/EUR", selected)
         self.assertIn("COIN1/EUR", selected)
         self.assertIn("COIN2/EUR", selected)
+
+
+if __name__ == "__main__":
+    unittest.main()
