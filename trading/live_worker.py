@@ -625,7 +625,7 @@ def run_live_tick() -> dict[str, Any]:
                 now=now,
                 min_hold_minutes=15.0,
                 min_profit_sek=1.0,
-                min_profit_pct=0.01,
+                min_profit_pct=0.004,
                 sell_price_buffer_pct=float(SELL_IOC_PRICE_BUFFER),
             )
             side = (

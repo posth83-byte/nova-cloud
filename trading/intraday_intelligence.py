@@ -53,7 +53,7 @@ def should_take_profit_exit(
     now,
     min_hold_minutes: float = 15.0,
     min_profit_sek: float = 1.0,
-    min_profit_pct: float = 0.01,
+    min_profit_pct: float = 0.004,
     sell_price_buffer_pct: float = 0.005,
 ) -> bool:
     """Exit after the minimum hold only when conservative net proceeds clear a small target."""
