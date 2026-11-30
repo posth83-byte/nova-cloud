@@ -30,7 +30,7 @@ class LiveEntrySignalTests(unittest.TestCase):
         self.assertFalse(_momentum_entry_signal(candles))
 
     def test_only_new_closed_candles_can_trigger_entry(self):
-        pattern = [0.15, -0.12, 0.15, -0.12, 0.15, -0.12]
+        pattern = [-0.12, 0.15, -0.12, 0.15, -0.12, 0.15]
         candles = candles_from_returns(pattern * 14)
         self.assertFalse(
             _momentum_entry_signal(candles, after_timestamp=candles[-1]["timestamp"])
