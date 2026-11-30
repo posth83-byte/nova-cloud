@@ -339,6 +339,20 @@ class TradingApiTests(unittest.TestCase):
         self.assertEqual(result["status"], "recent_tick_skipped")
         worker.assert_not_called()
 
+    def test_live_worker_tick_allows_nominal_five_minute_interval(self):
+        recent_state = {
+            "enabled": True,
+            "worker": {"last_tick_at": (datetime.now(timezone.utc) - timedelta(minutes=5)).isoformat()},
+        }
+        with (
+            patch.object(api, "_github_actions_guard"),
+            patch.object(api, "load_or_create_live_state", return_value=(recent_state, 4)),
+            patch.object(api, "run_live_tick", return_value={"ok": True, "status": "running"}) as worker,
+        ):
+            result = asyncio.run(api.live_worker_tick(x_trade_control_token=None, authorization="Bearer oidc"))
+        self.assertEqual(result["status"], "running")
+        worker.assert_called_once()
+
     def test_live_worker_tick_rejects_bad_manual_control_token(self):
         with patch.object(api, "_control_guard", side_effect=HTTPException(status_code=401)):
             with self.assertRaises(HTTPException):
