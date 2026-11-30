@@ -309,6 +309,9 @@ class LiveWorkerTests(unittest.TestCase):
         kwargs = execute.call_args.kwargs
         self.assertEqual(kwargs["pair"], "LINKEUR")
         self.assertEqual(kwargs["side"], "buy")
+        # Buy IOC limit is deliberately marketable through the snapshot ask
+        # by the configured 0.5% collar, not parked at a stale best ask.
+        self.assertEqual(kwargs["price"], Decimal("10.05"))
         self.assertLessEqual(kwargs["volume"] * kwargs["price"] * Decimal("11"), Decimal("400"))
         mark.assert_called_once_with("e" * 32)
         self.assertEqual(state["positions"]["LINK/EUR"]["quantity"], "1")
