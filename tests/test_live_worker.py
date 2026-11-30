@@ -504,7 +504,7 @@ class LiveWorkerTests(unittest.TestCase):
     def test_live_watchlist_keeps_fast_lane_and_scans_oldest_markets_first(self):
         candidates = [
             {"symbol": f"COIN{i}/EUR"} for i in range(8)
-        ]
+        ] + [{"symbol": "HELD/EUR"}]
         last_scan_at = {
             "COIN0/EUR": "2026-11-30T05:00:00+00:00",
             "COIN1/EUR": "2026-11-30T05:01:00+00:00",
