@@ -89,12 +89,11 @@ def _momentum_entry_signal(
     *,
     after_timestamp: int = 0,
 ) -> bool:
-    """Confirm a fresh, orderly uptrend without chasing sharp/overbought moves.
+    """Confirm multi-horizon strength without chasing spikes or noisy reversals.
 
-    This supplements (never replaces) the SMA crossover. It uses closed candles,
-    an EMA12/EMA36 trend filter, a bounded 14-period RSI, and a modest 3-candle
-    return. It is intentionally conservative and does not bypass execution risk
-    checks.
+    Uses closed candles only: EMA12/EMA36 trend, RSI14, 3/6/12-candle returns,
+    directional consistency and short-horizon realized volatility. A crossover
+    alone is not enough to authorize an entry.
     """
     clean = []
     for row in candles:
@@ -130,14 +129,31 @@ def _momentum_entry_signal(
     slow = ema(closes, 36)
     last = closes[-1]
     momentum_3 = ((last / closes[-4]) - 1.0) * 100.0
+    momentum_6 = ((last / closes[-7]) - 1.0) * 100.0
+    momentum_12 = ((last / closes[-13]) - 1.0) * 100.0
     distance_from_fast = ((last / fast) - 1.0) * 100.0 if fast > 0 else 999.0
+
+    recent_returns = [
+        ((closes[index] / closes[index - 1]) - 1.0) * 100.0
+        for index in range(len(closes) - 12, len(closes))
+    ]
+    mean_return = sum(recent_returns) / len(recent_returns)
+    volatility = (
+        sum((value - mean_return) ** 2 for value in recent_returns)
+        / len(recent_returns)
+    ) ** 0.5
+    positive_bars_6 = sum(value > 0 for value in recent_returns[-6:])
 
     return (
         fast > slow * 1.0005
         and last > fast
         and 48.0 <= rsi <= 72.0
-        and 0.15 <= momentum_3 <= 4.5
-        and 0.0 <= distance_from_fast <= 2.5
+        and 0.10 <= momentum_3 <= 4.0
+        and 0.05 <= momentum_6 <= 6.0
+        and momentum_12 >= 0.10
+        and positive_bars_6 >= 3
+        and volatility <= 2.5
+        and 0.0 <= distance_from_fast <= 2.0
     )
 
 
@@ -182,22 +198,57 @@ def _select_watchlist(
     candidates: list[dict[str, Any]],
     positions: dict[str, Any],
     cursor: int,
+    *,
+    last_scan_at: dict[str, Any] | None = None,
+    limit: int = MAX_WATCHLIST,
+    priority_count: int = 15,
 ) -> tuple[set[str], int]:
-    """Rotate through eligible markets so the fixed-size batch covers the full list."""
+    """Blend a fast lane for top-ranked markets with fair oldest-first coverage.
+
+    When scan timestamps are supplied (live mode), the best-ranked markets are
+    checked every tick and the remaining slots go to markets least recently
+    checked. This avoids starvation when radar rankings reorder between ticks.
+    The legacy cursor path remains unchanged for the paper worker.
+    """
     symbols = list(dict.fromkeys(
         str(row.get("symbol", "")).strip().upper()
         for row in candidates
         if str(row.get("symbol", "")).strip()
     ))
+    held = {str(symbol).upper() for symbol in positions}
     if not symbols:
-        return {str(symbol).upper() for symbol in positions}, 0
+        return held, 0
 
-    start = int(cursor) % len(symbols)
-    end = min(start + MAX_WATCHLIST, len(symbols))
-    selected = set(symbols[start:end])
-    next_cursor = 0 if end >= len(symbols) else end
-    selected.update(str(symbol).upper() for symbol in positions)
-    return selected, next_cursor
+    if last_scan_at is None:
+        start = int(cursor) % len(symbols)
+        end = min(start + limit, len(symbols))
+        selected = set(symbols[start:end])
+        next_cursor = 0 if end >= len(symbols) else end
+        selected.update(held)
+        return selected, next_cursor
+
+    # Candidates arrive pre-ranked by the live opportunity radar.
+    fast_lane = symbols[:max(0, min(priority_count, limit))]
+    fast_set = set(fast_lane)
+    def scan_epoch(symbol: str) -> float:
+        raw = last_scan_at.get(symbol)
+        if not raw:
+            return 0.0
+        try:
+            parsed = datetime.fromisoformat(str(raw).replace("Z", "+00:00"))
+            if parsed.tzinfo is None:
+                parsed = parsed.replace(tzinfo=timezone.utc)
+            return parsed.timestamp()
+        except (TypeError, ValueError, OverflowError):
+            return 0.0
+
+    coverage = sorted(
+        (symbol for symbol in symbols if symbol not in fast_set),
+        key=lambda symbol: (scan_epoch(symbol), symbol),
+    )
+    coverage_slots = max(0, limit - len(fast_set))
+    selected = fast_set | set(coverage[:coverage_slots]) | held
+    return selected, 0
 
 
 def run_paper_tick() -> dict[str, Any]:

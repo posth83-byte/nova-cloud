@@ -49,6 +49,11 @@ from trading.live_store import (
 MAX_OPEN_POSITIONS = 3
 MAX_SPREAD_PCT = 0.35
 MIN_TURNOVER_EUR = 10_000.0
+# Keep the best 15 opportunities on every tick and use the remaining slots
+# for oldest-first coverage. With ~100 markets this refreshes the full universe
+# in roughly two ticks without flooding Kraken with one request per market.
+MAX_LIVE_WATCHLIST = 60
+LIVE_PRIORITY_MARKETS = 15
 # IOC exits must be marketable against a slightly moving order book. Keep a
 # strict 0.5% price collar so the remainder is canceled rather than selling
 # at an unbounded market price.
@@ -559,15 +564,30 @@ def run_live_tick() -> dict[str, Any]:
             float(row.get("spread_pct") or 99),
             -float(row.get("volume_24h_quote_est") or 0),
         ))
+        market_scan_at = dict(worker.get("market_scan_at") or {})
         watch, next_cursor = _select_watchlist(
-            eligible, positions, int(worker.get("watchlist_cursor") or 0)
+            eligible, positions, int(worker.get("watchlist_cursor") or 0),
+            last_scan_at=market_scan_at,
+            limit=MAX_LIVE_WATCHLIST,
+            priority_count=LIVE_PRIORITY_MARKETS,
         )
         processed = dict(worker.get("processed_candles") or {})
         evaluated = 0
+        markets_scanned = 0
         actions: list[dict[str, Any]] = []
         order_sent = False
 
-        for symbol in sorted(watch):
+        # Existing holdings are checked first for exits; then the highest
+        # radar-ranked markets. Unscanned/old markets stay at the front of the
+        # coverage queue on the next tick if an order ends this pass early.
+        for symbol in sorted(
+            watch,
+            key=lambda candidate: (
+                0 if candidate in positions else 1,
+                -radar_scores.get(candidate, 0.0),
+                candidate,
+            ),
+        ):
             if order_sent:
                 break
             market = by_symbol.get(symbol)
@@ -578,6 +598,8 @@ def run_live_tick() -> dict[str, Any]:
                 min_order_qty=market.get("min_order_qty"),
                 min_cost_eur=market.get("min_cost_quote"),
             )
+            markets_scanned += 1
+            market_scan_at[symbol] = now.isoformat()
             candles = history.get("candles") or []
             if len(candles) < 37:
                 continue
@@ -608,8 +630,8 @@ def run_live_tick() -> dict[str, Any]:
                     or _momentum_exit_signal(candles, after_timestamp=last_processed)
                     or take_profit_exit
                 )
-                else "buy" if not position and (
-                    cross_up or _momentum_entry_signal(candles, after_timestamp=last_processed)
+                else "buy" if not position and _momentum_entry_signal(
+                    candles, after_timestamp=last_processed
                 )
                 else None
             )
@@ -730,6 +752,7 @@ def run_live_tick() -> dict[str, Any]:
             # Persist the candle cursor before placing any order. If the
             # process crashes after a fill, this signal cannot fire twice.
             worker["processed_candles"] = dict(list(processed.items())[-100:])
+            worker["market_scan_at"] = dict(list(market_scan_at.items())[-150:])
             worker["watchlist_cursor"] = next_cursor
             state["worker"] = worker
             revision = save_live_state(state, revision)
@@ -850,7 +873,9 @@ def run_live_tick() -> dict[str, Any]:
             "last_news_headline_count": int(news.get("headline_count") or 0),
             "last_news_feeds": news.get("feeds") or [],
             "last_markets_eligible": len(eligible),
-            "last_markets_scanned": len(watch),
+            "last_markets_scanned": markets_scanned,
+            "last_market_scan_coverage": len(market_scan_at),
+            "last_watchlist_fast_lane": LIVE_PRIORITY_MARKETS,
             "last_candles_evaluated": evaluated,
             "last_budget_available_eur": format(eur_balance, "f"),
             "last_minimum_order_eur": format(minimum_order_eur, "f") if minimum_order_eur is not None else None,
@@ -858,6 +883,7 @@ def run_live_tick() -> dict[str, Any]:
             "last_blocker": last_blocker,
             "watchlist_cursor": next_cursor,
             "processed_candles": dict(list(processed.items())[-100:]),
+            "market_scan_at": dict(list(market_scan_at.items())[-150:]),
             "last_actions": actions[-MAX_WATCHLIST:],
             "last_equity_sek": format(_round_money(equity), "f"),
             "last_drawdown_buy_blocked": False,
@@ -872,6 +898,7 @@ def run_live_tick() -> dict[str, Any]:
         return {
             "ok": True, "status": "running", "live_enabled": True,
             "markets_found": len(markets), "markets_eligible": len(eligible),
+            "markets_scanned": markets_scanned,
             "candles_evaluated": evaluated, "actions": actions,
             "minimum_order_eur": format(minimum_order_eur, "f") if minimum_order_eur is not None else None,
             "budget_available_eur": format(eur_balance, "f"),

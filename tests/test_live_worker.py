@@ -501,5 +501,40 @@ class LiveWorkerTests(unittest.TestCase):
         markets.assert_not_called()
 
 
+    def test_live_watchlist_keeps_fast_lane_and_scans_oldest_markets_first(self):
+        candidates = [
+            {"symbol": f"COIN{i}/EUR"} for i in range(8)
+        ] + [{"symbol": "HELD/EUR"}]
+        last_scan_at = {
+            "COIN0/EUR": "2026-11-30T05:00:00+00:00",
+            "COIN1/EUR": "2026-11-30T05:01:00+00:00",
+            "COIN2/EUR": "2026-11-30T05:02:00+00:00",
+            "COIN3/EUR": "2026-11-30T05:03:00+00:00",
+            "COIN4/EUR": "2026-11-30T05:04:00+00:00",
+            "COIN5/EUR": "2026-11-30T05:05:00+00:00",
+            "COIN6/EUR": "2026-11-30T05:06:00+00:00",
+            "COIN7/EUR": "2026-11-30T05:07:00+00:00",
+        }
+        selected, _ = live_worker._select_watchlist(
+            candidates, {"HELD/EUR": {}}, 0,
+            last_scan_at=last_scan_at, limit=4, priority_count=1,
+        )
+        self.assertIn("COIN0/EUR", selected)  # Highest-ranked fast-lane candidate.
+        self.assertIn("COIN1/EUR", selected)  # Oldest remaining scan is selected for coverage.
+        self.assertIn("HELD/EUR", selected)   # Open holdings are never starved.
+        self.assertEqual(len(selected), 4)
+
+    def test_live_watchlist_prioritizes_never_scanned_markets(self):
+        candidates = [{"symbol": f"COIN{i}/EUR"} for i in range(6)]
+        selected, _ = live_worker._select_watchlist(
+            candidates, {}, 0,
+            last_scan_at={"COIN0/EUR": "2026-11-30T05:00:00+00:00"},
+            limit=3, priority_count=1,
+        )
+        self.assertIn("COIN0/EUR", selected)
+        self.assertIn("COIN1/EUR", selected)
+        self.assertIn("COIN2/EUR", selected)
+
+
 if __name__ == "__main__":
     unittest.main()

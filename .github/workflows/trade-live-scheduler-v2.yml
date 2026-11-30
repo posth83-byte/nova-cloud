@@ -8,6 +8,7 @@ on:
   schedule:
     # This workflow is the canonical live scheduler identity accepted by the API.
     # A push to this file also emits one delayed recovery tick after deployment.
+    # Keep this trigger on engine rollouts so the new live logic gets one post-deploy catch-up tick.
     # Run every five minutes, offset from the top of the hour to avoid the
     # busiest GitHub Actions scheduling boundary. The worker evaluates each
     # newly closed five-minute candle; durable candle cursors and order
