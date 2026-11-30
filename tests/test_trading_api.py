@@ -335,7 +335,7 @@ class TradingApiTests(unittest.TestCase):
             patch.object(api, "load_or_create_live_state", return_value=(recent_state, 4)),
             patch.object(api, "run_live_tick") as worker,
         ):
-            result = asyncio.run(api.live_worker_tick(authorization="Bearer oidc"))
+            result = asyncio.run(api.live_worker_tick(x_trade_control_token=None, authorization="Bearer oidc"))
         self.assertEqual(result["status"], "recent_tick_skipped")
         worker.assert_not_called()
 
