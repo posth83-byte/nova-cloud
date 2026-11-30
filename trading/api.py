@@ -383,7 +383,7 @@ async def live_worker_tick(
         state, _revision = load_or_create_live_state()
         if not is_live_tick_due(
             (state.get("worker") or {}).get("last_tick_at"),
-            min_interval_seconds=330,
+            min_interval_seconds=240,
         ):
             return {
                 "ok": True, "status": "recent_tick_skipped",
