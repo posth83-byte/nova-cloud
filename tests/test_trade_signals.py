@@ -16,7 +16,7 @@ def candles_from_returns(returns):
 
 class LiveEntrySignalTests(unittest.TestCase):
     def test_orderly_multi_horizon_uptrend_is_confirmed(self):
-        pattern = [0.15, -0.12, 0.15, -0.12, 0.15, -0.12]
+        pattern = [-0.12, 0.15, -0.12, 0.15, -0.12, 0.15]
         candles = candles_from_returns(pattern * 14)
         self.assertTrue(_momentum_entry_signal(candles))
 
