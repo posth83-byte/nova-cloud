@@ -44,7 +44,7 @@ from trading.live_scheduler import is_live_tick_due
 # NOVA CLOUD – VERSION 2.2.0
 # ==========================================
 
-APP_VERSION = "3.5.0"
+APP_VERSION = "3.6.0"
 
 app = FastAPI(
     title="NOVA Cloud",
@@ -1758,7 +1758,11 @@ async def trade_live_scheduler_loop():
     last_attempt_monotonic = 0.0
     while True:
         try:
-            if os.getenv("TRADE_LIVE_ENABLED", "").strip().lower() == "true":
+            cooldown_clear = time.monotonic() - last_attempt_monotonic >= 300
+            if (
+                os.getenv("TRADE_LIVE_ENABLED", "").strip().lower() == "true"
+                and cooldown_clear
+            ):
                 now = datetime.now(timezone.utc)
                 state, _revision = await asyncio.to_thread(load_or_create_live_state)
                 worker = state.get("worker") or {}
@@ -1767,8 +1771,7 @@ async def trade_live_scheduler_loop():
                     now=now,
                     min_interval_seconds=330,
                 )
-                cooldown_clear = time.monotonic() - last_attempt_monotonic >= 300
-                if due and cooldown_clear:
+                if due:
                     last_attempt_monotonic = time.monotonic()
                     result = await asyncio.to_thread(run_live_tick)
                     summary = {
