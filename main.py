@@ -1755,10 +1755,13 @@ async def jarvis_job_worker_loop():
 
 async def trade_live_scheduler_loop():
     """Free in-process fallback when GitHub's scheduled event is delayed or dropped."""
-    last_attempt_monotonic = 0.0
+    last_attempt_monotonic = None
     while True:
         try:
-            cooldown_clear = time.monotonic() - last_attempt_monotonic >= 300
+            cooldown_clear = (
+                last_attempt_monotonic is None
+                or time.monotonic() - last_attempt_monotonic >= 300
+            )
             if (
                 os.getenv("TRADE_LIVE_ENABLED", "").strip().lower() == "true"
                 and cooldown_clear
