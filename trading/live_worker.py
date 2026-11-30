@@ -57,6 +57,10 @@ LIVE_PRIORITY_MARKETS = 15
 # IOC exits must be marketable against a slightly moving order book. Keep a
 # strict 0.5% price collar so the remainder is canceled rather than selling
 # at an unbounded market price.
+# IOC entry limits must cross a slightly moving ask without chasing
+# beyond a strict 0.5% collar. Position sizing uses this buffered limit price.
+BUY_IOC_PRICE_BUFFER = Decimal("0.005")
+# IOC exits use the matching bounded collar below the sampled bid.
 SELL_IOC_PRICE_BUFFER = Decimal("0.005")
 ZERO = Decimal("0")
 CENT = Decimal("0.01")
@@ -673,7 +677,13 @@ def run_live_tick() -> dict[str, Any]:
                 slippage = _d(risk["slippage_rate"])
                 ask = _d(market["ask"])
                 price_decimals = int(market.get("price_decimals") or 8)
-                limit_price = ask.quantize(
+                # A buy limit exactly at the sampled ask can become
+                # non-marketable before Kraken receives it. Move the IOC
+                # limit through the ask by a strict 0.5% collar; the buffered
+                # limit is also used for sizing so fees and price concession
+                # stay inside the available-cash calculation.
+                executable_ask = ask * (Decimal("1") + BUY_IOC_PRICE_BUFFER)
+                limit_price = executable_ask.quantize(
                     Decimal(1).scaleb(-price_decimals), rounding=ROUND_UP
                 )
                 raw_qty = spend_budget / (
