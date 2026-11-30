@@ -2,6 +2,7 @@
 import asyncio
 import importlib.util
 import unittest
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from unittest.mock import patch
 
@@ -304,6 +305,9 @@ class TradingApiTests(unittest.TestCase):
     def test_live_worker_tick_requires_scheduler_identity_and_runs_worker(self):
         with (
             patch.object(api, "_github_actions_guard") as guard,
+            patch.object(api, "load_or_create_live_state", return_value=({
+                "enabled": False, "worker": {},
+            }, 1)),
             patch.object(api, "run_live_tick", return_value={
                 "ok": True, "status": "disabled", "live_enabled": False,
                 "orders_enabled": False, "withdrawals_enabled": False,
@@ -320,6 +324,34 @@ class TradingApiTests(unittest.TestCase):
         worker.assert_called_once()
         self.assertFalse(result["live_enabled"])
         self.assertFalse(result["orders_enabled"])
+
+    def test_live_worker_tick_skips_recent_internal_scheduler_tick(self):
+        recent_state = {
+            "enabled": True,
+            "worker": {"last_tick_at": datetime.now(timezone.utc).isoformat()},
+        }
+        with (
+            patch.object(api, "_github_actions_guard"),
+            patch.object(api, "load_or_create_live_state", return_value=(recent_state, 4)),
+            patch.object(api, "run_live_tick") as worker,
+        ):
+            result = asyncio.run(api.live_worker_tick(x_trade_control_token=None, authorization="Bearer oidc"))
+        self.assertEqual(result["status"], "recent_tick_skipped")
+        worker.assert_not_called()
+
+    def test_live_worker_tick_allows_nominal_five_minute_interval(self):
+        recent_state = {
+            "enabled": True,
+            "worker": {"last_tick_at": (datetime.now(timezone.utc) - timedelta(minutes=5)).isoformat()},
+        }
+        with (
+            patch.object(api, "_github_actions_guard"),
+            patch.object(api, "load_or_create_live_state", return_value=(recent_state, 4)),
+            patch.object(api, "run_live_tick", return_value={"ok": True, "status": "running"}) as worker,
+        ):
+            result = asyncio.run(api.live_worker_tick(x_trade_control_token=None, authorization="Bearer oidc"))
+        self.assertEqual(result["status"], "running")
+        worker.assert_called_once()
 
     def test_live_worker_tick_rejects_bad_manual_control_token(self):
         with patch.object(api, "_control_guard", side_effect=HTTPException(status_code=401)):

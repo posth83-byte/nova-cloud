@@ -23,6 +23,7 @@ from trading.worker import run_paper_tick
 from trading.opportunity_radar import rank_opportunities
 from trading.news_radar import build_news_radar
 from trading.live_worker import run_live_tick
+from trading.live_scheduler import is_live_tick_due
 from trading.live_store import (
     LiveStoreError,
     load_or_create_live_state,
@@ -379,6 +380,16 @@ async def live_worker_tick(
             "posth83-byte/nova-cloud/.github/workflows/trade-live-scheduler-v2.yml@refs/heads/main",
         })
     try:
+        state, _revision = load_or_create_live_state()
+        if not is_live_tick_due(
+            (state.get("worker") or {}).get("last_tick_at"),
+            min_interval_seconds=240,
+        ):
+            return {
+                "ok": True, "status": "recent_tick_skipped",
+                "live_enabled": bool(state.get("enabled")),
+                "orders_enabled": False, "withdrawals_enabled": False,
+            }
         return run_live_tick()
     except (LiveStoreError, KrakenPrivateAPIError) as exc:
         raise HTTPException(

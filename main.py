@@ -35,13 +35,16 @@ from kling_engine import router as kling_router
 from video_team_engine import router as video_team_router
 from video_creator_engine import router as video_creator_router
 from trading.api import router as trading_router
+from trading.live_worker import run_live_tick
+from trading.live_store import load_or_create_live_state
+from trading.live_scheduler import is_live_tick_due
 
 
 # ==========================================
 # NOVA CLOUD – VERSION 2.2.0
 # ==========================================
 
-APP_VERSION = "3.5.0"
+APP_VERSION = "3.6.0"
 
 app = FastAPI(
     title="NOVA Cloud",
@@ -72,6 +75,7 @@ preview_pages = {}
 # Live team status for the shared JARVIS workspace (per running server process).
 jarvis_worker_task = None
 jarvis_active_job_task = None
+trade_live_scheduler_task = None
 jarvis_worker_state = {
     "status": "starting", "worker_id": None, "started_at": None,
     "last_poll_at": None, "last_job_id": None, "last_job_status": None,
@@ -1749,22 +1753,84 @@ async def jarvis_job_worker_loop():
             await asyncio.sleep(5)
 
 
+async def trade_live_scheduler_loop():
+    """Free in-process fallback when GitHub's scheduled event is delayed or dropped."""
+    last_attempt_monotonic = 0.0
+    while True:
+        try:
+            cooldown_clear = time.monotonic() - last_attempt_monotonic >= 300
+            if (
+                os.getenv("TRADE_LIVE_ENABLED", "").strip().lower() == "true"
+                and cooldown_clear
+            ):
+                now = datetime.now(timezone.utc)
+                state, _revision = await asyncio.to_thread(load_or_create_live_state)
+                worker = state.get("worker") or {}
+                due = is_live_tick_due(
+                    worker.get("last_tick_at"),
+                    now=now,
+                    min_interval_seconds=360,
+                )
+                if due:
+                    last_attempt_monotonic = time.monotonic()
+                    result = await asyncio.to_thread(run_live_tick)
+                    summary = {
+                        "ok": bool(result.get("ok")),
+                        "status": result.get("status"),
+                        "markets_found": result.get("markets_found"),
+                        "markets_eligible": result.get("markets_eligible"),
+                        "markets_scanned": result.get("markets_scanned"),
+                        "candles_evaluated": result.get("candles_evaluated"),
+                        "last_blocker": result.get("last_blocker"),
+                    }
+                    print(
+                        "TRADE_LIVE_INTERNAL_SCHEDULER_TICK "
+                        + json.dumps(summary, ensure_ascii=False)
+                    )
+        except asyncio.CancelledError:
+            raise
+        except Exception as error:
+            last_attempt_monotonic = time.monotonic()
+            print(
+                "TRADE_LIVE_INTERNAL_SCHEDULER_ERROR "
+                + type(error).__name__
+            )
+        await asyncio.sleep(30)
+
+
 @app.on_event("startup")
 async def start_jarvis_background_worker():
-    global jarvis_worker_task
+    global jarvis_worker_task, trade_live_scheduler_task
     if USE_SUPABASE_MEMORY and (jarvis_worker_task is None or jarvis_worker_task.done()):
         jarvis_worker_task = asyncio.create_task(jarvis_job_worker_loop())
     elif not USE_SUPABASE_MEMORY:
         jarvis_worker_state.update({"status": "disabled", "last_error": "Supabase-anslutning saknas"})
 
+    # Keep the existing GitHub Actions schedule as the primary trigger. This
+    # free in-process fallback runs only after six minutes without a persisted
+    # live tick, so it fills missed GitHub schedule events without duplicating
+    # normal scheduled work.
+    if (
+        os.getenv("TRADE_LIVE_ENABLED", "").strip().lower() == "true"
+        and (trade_live_scheduler_task is None or trade_live_scheduler_task.done())
+    ):
+        trade_live_scheduler_task = asyncio.create_task(trade_live_scheduler_loop())
+        print("TRADE_LIVE_INTERNAL_SCHEDULER started")
+
 
 @app.on_event("shutdown")
 async def stop_jarvis_background_worker():
-    global jarvis_worker_task
+    global jarvis_worker_task, trade_live_scheduler_task
     if jarvis_worker_task and not jarvis_worker_task.done():
         jarvis_worker_task.cancel()
         try:
             await jarvis_worker_task
+        except asyncio.CancelledError:
+            pass
+    if trade_live_scheduler_task and not trade_live_scheduler_task.done():
+        trade_live_scheduler_task.cancel()
+        try:
+            await trade_live_scheduler_task
         except asyncio.CancelledError:
             pass
     jarvis_worker_state.update({"status": "stopped"})
