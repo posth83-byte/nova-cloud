@@ -355,6 +355,31 @@ def run_live_tick() -> dict[str, Any]:
         state["worker"] = worker
         revision = save_live_state(state, revision)
 
+    # Public Kraken market-data timeouts are transient availability failures,
+    # not evidence of an unsafe account or an ambiguous order. Recover only this
+    # exact error family and retry on the next scheduled tick; keep all order,
+    # balance, authentication and journal safety stops fail-closed.
+    transient_market_data_stop = (
+        bool(state.get("emergency_stop"))
+        and str(state.get("stop_reason") or "").startswith(
+            "Kraken market data unavailable:"
+        )
+    )
+    if transient_market_data_stop:
+        previous_reason = str(state.get("stop_reason") or "")[:240]
+        state["enabled"] = True
+        state["emergency_stop"] = False
+        state["stop_reason"] = None
+        worker = dict(state.get("worker") or {})
+        worker.update({
+            "status": "retry_wait",
+            "last_error": previous_reason,
+            "last_blocker": "transient_kraken_market_data_unavailable",
+            "last_transient_error_at": now.isoformat(),
+        })
+        state["worker"] = worker
+        revision = save_live_state(state, revision)
+
     if state.get("emergency_stop") or not state.get("enabled"):
         worker["status"] = "emergency_stopped" if state.get("emergency_stop") else "disabled"
         state["worker"] = worker
@@ -919,6 +944,37 @@ def run_live_tick() -> dict[str, Any]:
             "selling_enabled": True,
             "withdrawals_enabled": False,
         }
+    except KrakenPublicAPIError as exc:
+        # A public market-data outage must not permanently disable a healthy
+        # account or strand existing holdings. No order is sent on this tick;
+        # the next scheduler tick retries fresh market data.
+        reason = str(exc)[:240]
+        try:
+            state = _clear_lease(state)
+            worker = dict(state.get("worker") or {})
+            worker.update({
+                "status": "retry_wait",
+                "last_error": reason,
+                "last_blocker": "transient_kraken_market_data_unavailable",
+                "last_transient_error_at": datetime.now(timezone.utc).isoformat(),
+                "last_tick_at": datetime.now(timezone.utc).isoformat(),
+            })
+            state["worker"] = worker
+            revision = save_live_state(state, revision)
+            return {
+                "ok": False, "status": "retry_wait",
+                "reason": reason, "revision": revision,
+                "live_enabled": bool(state.get("enabled")),
+                "orders_enabled": False, "buying_enabled": False,
+                "selling_enabled": False, "withdrawals_enabled": False,
+            }
+        except LiveStoreError:
+            return {
+                "ok": False, "status": "journal_unavailable",
+                "reason": "Livejournalen kunde inte uppdateras; ingen ny order får skickas.",
+                "live_enabled": False, "orders_enabled": False,
+                "withdrawals_enabled": False,
+            }
     except (
         StrategyDataError, KrakenPublicAPIError, KrakenPrivateAPIError,
         LiveExecutionError, LiveStoreError, LiveWorkerError, ValueError, KeyError, TypeError
