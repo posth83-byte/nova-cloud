@@ -89,12 +89,11 @@ def _momentum_entry_signal(
     *,
     after_timestamp: int = 0,
 ) -> bool:
-    """Confirm a fresh, orderly uptrend without chasing sharp/overbought moves.
+    """Confirm multi-horizon strength without chasing spikes or noisy reversals.
 
-    This supplements (never replaces) the SMA crossover. It uses closed candles,
-    an EMA12/EMA36 trend filter, a bounded 14-period RSI, and a modest 3-candle
-    return. It is intentionally conservative and does not bypass execution risk
-    checks.
+    Uses closed candles only: EMA12/EMA36 trend, RSI14, 3/6/12-candle returns,
+    directional consistency and short-horizon realized volatility. A crossover
+    alone is not enough to authorize an entry.
     """
     clean = []
     for row in candles:
@@ -130,14 +129,31 @@ def _momentum_entry_signal(
     slow = ema(closes, 36)
     last = closes[-1]
     momentum_3 = ((last / closes[-4]) - 1.0) * 100.0
+    momentum_6 = ((last / closes[-7]) - 1.0) * 100.0
+    momentum_12 = ((last / closes[-13]) - 1.0) * 100.0
     distance_from_fast = ((last / fast) - 1.0) * 100.0 if fast > 0 else 999.0
+
+    recent_returns = [
+        ((closes[index] / closes[index - 1]) - 1.0) * 100.0
+        for index in range(len(closes) - 12, len(closes))
+    ]
+    mean_return = sum(recent_returns) / len(recent_returns)
+    volatility = (
+        sum((value - mean_return) ** 2 for value in recent_returns)
+        / len(recent_returns)
+    ) ** 0.5
+    positive_bars_6 = sum(value > 0 for value in recent_returns[-6:])
 
     return (
         fast > slow * 1.0005
         and last > fast
         and 48.0 <= rsi <= 72.0
-        and 0.15 <= momentum_3 <= 4.5
-        and 0.0 <= distance_from_fast <= 2.5
+        and 0.10 <= momentum_3 <= 4.0
+        and 0.05 <= momentum_6 <= 6.0
+        and momentum_12 >= 0.10
+        and positive_bars_6 >= 3
+        and volatility <= 1.5
+        and 0.0 <= distance_from_fast <= 2.0
     )
 
 
