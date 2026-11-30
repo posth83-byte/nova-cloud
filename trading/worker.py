@@ -152,7 +152,7 @@ def _momentum_entry_signal(
         and 0.05 <= momentum_6 <= 6.0
         and momentum_12 >= 0.10
         and positive_bars_6 >= 3
-        and volatility <= 1.5
+        and volatility <= 2.5
         and 0.0 <= distance_from_fast <= 2.0
     )
 
