@@ -1769,7 +1769,7 @@ async def trade_live_scheduler_loop():
                 due = is_live_tick_due(
                     worker.get("last_tick_at"),
                     now=now,
-                    min_interval_seconds=330,
+                    min_interval_seconds=360,
                 )
                 if due:
                     last_attempt_monotonic = time.monotonic()
@@ -1807,7 +1807,7 @@ async def start_jarvis_background_worker():
         jarvis_worker_state.update({"status": "disabled", "last_error": "Supabase-anslutning saknas"})
 
     # Keep the existing GitHub Actions schedule as the primary trigger. This
-    # free in-process fallback runs only after 5.5 minutes without a persisted
+    # free in-process fallback runs only after six minutes without a persisted
     # live tick, so it fills missed GitHub schedule events without duplicating
     # normal scheduled work.
     if (
