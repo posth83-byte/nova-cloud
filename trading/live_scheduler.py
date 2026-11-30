@@ -9,7 +9,7 @@ def is_live_tick_due(
     last_tick_at: Any,
     *,
     now: datetime | None = None,
-    min_interval_seconds: int = 330,
+    min_interval_seconds: int = 360,
 ) -> bool:
     """Return whether the live worker has gone long enough without a tick."""
     if min_interval_seconds < 0:
