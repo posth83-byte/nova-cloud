@@ -304,6 +304,9 @@ class TradingApiTests(unittest.TestCase):
     def test_live_worker_tick_requires_scheduler_identity_and_runs_worker(self):
         with (
             patch.object(api, "_github_actions_guard") as guard,
+            patch.object(api, "load_or_create_live_state", return_value=({
+                "enabled": False, "worker": {},
+            }, 1)),
             patch.object(api, "run_live_tick", return_value={
                 "ok": True, "status": "disabled", "live_enabled": False,
                 "orders_enabled": False, "withdrawals_enabled": False,
