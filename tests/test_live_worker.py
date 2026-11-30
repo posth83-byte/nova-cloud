@@ -490,6 +490,49 @@ class LiveWorkerTests(unittest.TestCase):
             "legacy_0.8pct_base_asset_fee",
         )
 
+    def test_transient_kraken_market_data_timeout_recovers_without_latching_stop(self):
+        state = dict(self.state)
+        state["enabled"] = False
+        state["emergency_stop"] = True
+        state["stop_reason"] = "Kraken market data unavailable: TimeoutError"
+
+        def save(updated, revision):
+            return revision + 1
+
+        with (
+            patch.dict("os.environ", {"TRADE_LIVE_ENABLED": "true"}),
+            patch.object(live_worker, "load_or_create_live_state", return_value=(state, 7)),
+            patch.object(live_worker, "_acquire_lease", side_effect=lambda s, r, n: (s, r + 1, "lease")),
+            patch.object(live_worker, "fetch_eur_sek_rate", return_value={
+                "rate": 11.0, "age_days": 0, "date": "2026-11-30",
+            }),
+            patch.object(live_worker, "run_read_only_preflight", return_value={
+                "connected": True, "open_orders_clear": True,
+            }),
+            patch.object(live_worker, "get_account_balances", return_value={"ZEUR": "10"}),
+            patch.object(live_worker, "list_unapplied_order_intents", return_value=[]),
+            patch.object(
+                live_worker, "scan_markets",
+                side_effect=live_worker.KrakenPublicAPIError(
+                    "Kraken market data unavailable: TimeoutError"
+                ),
+            ),
+            patch.object(live_worker, "save_live_state", side_effect=save),
+        ):
+            result = live_worker.run_live_tick()
+
+        self.assertEqual(result["status"], "retry_wait")
+        self.assertTrue(state["enabled"])
+        self.assertFalse(state["emergency_stop"])
+        self.assertIsNone(state["stop_reason"])
+        self.assertEqual(
+            state["worker"]["last_blocker"],
+            "transient_kraken_market_data_unavailable",
+        )
+        self.assertFalse(result["orders_enabled"])
+        self.assertFalse(result["buying_enabled"])
+        self.assertFalse(result["selling_enabled"])
+
     def test_disabled_live_state_does_not_contact_kraken(self):
         state = dict(self.state)
         state["enabled"] = False
