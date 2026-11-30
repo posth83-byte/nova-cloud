@@ -524,7 +524,7 @@ if __name__ == "__main__":
             last_scan_at=last_scan_at, limit=4, priority_count=1,
         )
         self.assertIn("COIN0/EUR", selected)  # Highest-ranked fast-lane candidate.
-        self.assertIn("COIN7/EUR", selected)  # Oldest scan is selected for coverage.
+        self.assertIn("COIN1/EUR", selected)  # Oldest remaining scan is selected for coverage.
         self.assertIn("HELD/EUR", selected)   # Open holdings are never starved.
         self.assertEqual(len(selected), 4)
 
