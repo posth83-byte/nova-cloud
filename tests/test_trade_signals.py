@@ -21,7 +21,7 @@ class LiveEntrySignalTests(unittest.TestCase):
         self.assertTrue(_momentum_entry_signal(candles))
 
     def test_single_sharp_spike_is_not_chased(self):
-        pattern = [0.15, -0.12, 0.15, -0.12, 0.15, -0.12]
+        pattern = [-0.12, 0.15, -0.12, 0.15, -0.12, 0.15]
         candles = candles_from_returns(pattern * 13 + [1.8, 1.8, 1.8])
         self.assertFalse(_momentum_entry_signal(candles))
 
