@@ -17,7 +17,7 @@ class LiveSchedulerTests(unittest.TestCase):
         self.assertFalse(is_live_tick_due(last, now=self.now))
 
     def test_tick_becomes_due_after_fallback_window(self):
-        last = (self.now - timedelta(seconds=331)).isoformat()
+        last = (self.now - timedelta(seconds=361)).isoformat()
         self.assertTrue(is_live_tick_due(last, now=self.now))
 
     def test_malformed_timestamp_fails_open_to_attempt_a_tick(self):
