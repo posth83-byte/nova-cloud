@@ -630,8 +630,8 @@ def run_live_tick() -> dict[str, Any]:
                     or _momentum_exit_signal(candles, after_timestamp=last_processed)
                     or take_profit_exit
                 )
-                else "buy" if not position and (
-                    cross_up or _momentum_entry_signal(candles, after_timestamp=last_processed)
+                else "buy" if not position and _momentum_entry_signal(
+                    candles, after_timestamp=last_processed
                 )
                 else None
             )
