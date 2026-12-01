@@ -32,8 +32,10 @@ class LiveWorkerTests(unittest.TestCase):
         state = dict(self.state)
         state["sell_only_mode"] = True
         self.assertTrue(state["sell_only_mode"])
-        self.assertFalse(bool(state.get("last_buying_enabled", False)))
+        self.assertFalse(live_worker._buying_allowed(state))
         self.assertTrue(bool(state.get("last_selling_enabled", True)))
+        state["sell_only_mode"] = False
+        self.assertTrue(live_worker._buying_allowed(state))
 
     def test_held_positions_remain_monitored_even_with_wide_spread_or_low_turnover(self):
         self.assertTrue(live_worker._market_is_monitorable(Decimal("1.2"), Decimal("100"), True))
