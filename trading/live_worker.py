@@ -292,6 +292,89 @@ def _recover_unapplied(
     return state, revision, True
 
 
+
+def _run_monitor_only_tick(
+    state: dict[str, Any], revision: int, now: datetime, reason: str
+) -> dict[str, Any]:
+    """Keep market/news surveillance alive without enabling or submitting orders."""
+    worker = dict(state.get("worker") or {})
+    worker.update({
+        "last_tick_at": now.isoformat(),
+        "status": "monitor_only",
+        "monitor_only": True,
+        "last_blocker": str(reason)[:160],
+        "last_buying_enabled": False,
+        "last_selling_enabled": False,
+    })
+    market_count = 0
+    candidate_count = 0
+    warnings: list[str] = []
+
+    try:
+        fx = fetch_eur_sek_rate()
+        rate = _d(fx["rate"])
+        worker["last_fx"] = fx
+    except Exception as exc:
+        rate = None
+        warnings.append("fx:" + type(exc).__name__)
+
+    try:
+        positions = dict(state.get("positions") or {})
+        market_data = scan_markets(
+            quote="EUR",
+            limit=MAX_LIVE_WATCHLIST,
+            include_symbols=sorted(positions.keys()),
+        )
+        markets = list(market_data.get("markets") or [])
+        market_count = len(markets)
+        worker["last_markets_found"] = market_data.get("markets_found", market_count)
+        worker["last_markets_scanned"] = market_count
+        worker["last_market_scan_coverage"] = market_data.get(
+            "markets_found", market_count
+        )
+        if rate is not None and markets:
+            radar = rank_opportunities(
+                markets,
+                equity_sek=max(float(state.get("cash_sek") or "0"), 0.01),
+                eur_sek=float(rate),
+                limit=10,
+            )
+            candidates = list(radar.get("candidates") or [])[:10]
+            candidate_count = len(candidates)
+            worker["last_monitor_opportunities"] = candidates
+            worker["last_monitor_opportunities_at"] = now.isoformat()
+    except Exception as exc:
+        warnings.append("markets:" + type(exc).__name__)
+
+    try:
+        news = build_news_radar(limit=30)
+        worker["last_news_status"] = str(news.get("status") or "available")
+        worker["last_news_headline_count"] = int(news.get("headline_count") or 0)
+        worker["last_monitor_news_at"] = now.isoformat()
+    except Exception as exc:
+        warnings.append("news:" + type(exc).__name__)
+
+    worker["last_monitor_warnings"] = warnings
+    worker["last_error"] = "; ".join(warnings)[:200] if warnings else None
+    worker["last_monitor_at"] = now.isoformat()
+    state["worker"] = worker
+    next_revision = save_live_state(state, revision)
+    status = "monitor_only_emergency_stopped" if state.get("emergency_stop") else "monitor_only_paused"
+    return {
+        "ok": True,
+        "status": status,
+        "live_enabled": False,
+        "monitor_only": True,
+        "markets_scanned": market_count,
+        "opportunities_found": candidate_count,
+        "orders_enabled": False,
+        "buying_enabled": False,
+        "selling_enabled": False,
+        "withdrawals_enabled": False,
+        "revision": next_revision,
+    }
+
+
 def run_live_tick() -> dict[str, Any]:
     """Evaluate closed Kraken candles and execute at most one guarded Spot order."""
     state, revision = load_or_create_live_state()
@@ -397,21 +480,15 @@ def run_live_tick() -> dict[str, Any]:
         revision = save_live_state(state, revision)
 
     if state.get("emergency_stop") or not state.get("enabled"):
-        worker["status"] = "emergency_stopped" if state.get("emergency_stop") else "disabled"
-        state["worker"] = worker
-        return {
-            "ok": True, "status": worker["status"], "live_enabled": False,
-            "orders_enabled": False, "buying_enabled": False,
-            "selling_enabled": False, "withdrawals_enabled": False,
-        }
+        reason = (
+            "manual_emergency_stop_monitor_only"
+            if state.get("emergency_stop") else "live_trading_paused_monitor_only"
+        )
+        return _run_monitor_only_tick(state, revision, now, reason)
     if os.getenv("TRADE_LIVE_ENABLED", "").strip().lower() != "true":
-        worker["status"] = "server_gate_disabled"
-        state["worker"] = worker
-        return {
-            "ok": True, "status": "server_gate_disabled",
-            "live_enabled": bool(state.get("enabled")),
-            "orders_enabled": False, "withdrawals_enabled": False,
-        }
+        return _run_monitor_only_tick(
+            state, revision, now, "server_gate_disabled_monitor_only"
+        )
 
     try:
         state, revision, lease_id = _acquire_lease(state, revision, now)
