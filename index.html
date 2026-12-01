@@ -1323,7 +1323,7 @@ ox-spelutvecklare. Från spelidé och värld till Luau-kod, system, testning och
 <div class="trade-access" id="tradeAccessPanel"><label for="tradeDashboardKey">LÅS UPP PRIVAT KRAKEN-ÖVERSIKT</label><input id="tradeDashboardKey" type="password" autocomplete="off" placeholder="Klistra in dashboardens läsnyckel"><button type="button" onclick="unlockTradeDashboard()">ANSLUT TILL KRAKEN-KONTOT</button><small>Hämta värdet för <b>TRADE_DASHBOARD_TOKEN</b> i Render → nova-cloud → Environment. Det är en separat skrivskyddad nyckel, inte din Kraken-nyckel eller Trade AI:s kontrollnyckel.</small><div class="trade-muted" id="tradeAccessMessage" role="status"></div></div>
 <div class="trade-dashboard" id="tradeDashboardContent" hidden>
 <div class="trade-dashboard-head"><span id="tradeUpdatedAt">Väntar på kontodata…</span><span class="trade-status" id="tradeWorkerStatus">● KONTROLLERAR TEAMET</span><button class="trade-lock" type="button" onclick="lockTradeDashboard()">LÅS</button></div>
-<div class="trade-metrics"><div class="trade-metric primary"><small>HELA KRAKEN-KONTOT</small><strong id="tradeTotalValue">—</strong><em id="tradeTotalValueEur"></em></div><div class="trade-metric"><small>TILLGÄNGLIGT FÖR TRADE AI</small><strong id="tradeAvailable">—</strong><em id="tradeAvailableEur"></em></div><div class="trade-metric"><small>INVESTERAT</small><strong id="tradeInvested">—</strong><em id="tradePositionCount"></em></div><div class="trade-metric"><small>TOTALT RESULTAT</small><strong id="tradeDailyPnl">—</strong><em id="tradeRealizedPnl"></em></div></div>
+<div class="trade-metrics"><div class="trade-metric primary"><small>HELA KRAKEN-KONTOT · TOTALT VÄRDE</small><strong id="tradeTotalValue">—</strong><em id="tradeTotalValueSek">Väntar på verifierat kontosaldo…</em></div><div class="trade-metric"><small>TILLGÄNGLIGT FÖR TRADE AI</small><strong id="tradeAvailable">—</strong><em id="tradeAvailableEur"></em></div><div class="trade-metric"><small>INVESTERAT</small><strong id="tradeInvested">—</strong><em id="tradePositionCount"></em></div><div class="trade-metric"><small>TOTALT RESULTAT</small><strong id="tradeDailyPnl">—</strong><em id="tradeRealizedPnl"></em></div></div>
 <div class="trade-grid"><section class="trade-panel"><h3>AKTIVA INNEHAV</h3><div id="tradePositions"></div><h3>ORDER & AFFÄRER</h3><div id="tradeHistory"></div></section><section class="trade-panel"><h3>KRAKEN / SALDO PER TILLGÅNG</h3><div id="tradeAssets"></div><div id="tradeValuationWarning"></div><h3>MÖJLIGHETSRADAR</h3><div id="tradeRadar"></div><h3>NYHETSINTELLIGENS · SENASTE 72H</h3><div id="tradeNewsRadar"></div><h3>SYSTEM & RISKKONTROLL</h3><div id="tradeSystemInfo"></div></section></div></div></section>
 <div class="system-footer">JARVIS × NOVA × WEBMASTER<br>PRIVATE ARTIFICIAL INTELLIGENCE NETWORK<br>ALL SYSTEMS CONNECTED THROUGH NOVA CLOUD</div>
 </main>
@@ -3012,15 +3012,25 @@ function renderTradeDashboard(data){
  // omits the aggregate fields: derive it from Kraken's individually valued assets.
  const accountAssets=Array.isArray(account.assets)?account.assets:[];
  const sumAssetField=field=>accountAssets.reduce((sum,asset)=>sum+(Number(asset?.[field])||0),0);
+ const assetTotalEur=sumAssetField("value_eur");
+ const assetTotalSek=sumAssetField("value_sek");
  const reportedTotalEur=account.total_value_eur;
- const hasReportedTotal=reportedTotalEur!==null&&reportedTotalEur!==undefined&&Number.isFinite(Number(reportedTotalEur));
- const totalEur=hasReportedTotal?Number(reportedTotalEur):sumAssetField("value_eur");
+ const reportedEur=reportedTotalEur===null||reportedTotalEur===undefined?NaN:Number(reportedTotalEur);
+ const hasReportedTotal=Number.isFinite(reportedEur)&&reportedEur>=0;
+ // Prefer the sum of individually valued Kraken assets if an aggregate is missing
+ // or inconsistent with a non-empty asset list.
+ const totalEur=accountAssets.length&&assetTotalEur>0&&(!hasReportedTotal||reportedEur===0)
+  ?assetTotalEur:(hasReportedTotal?reportedEur:assetTotalEur);
  const reportedTotalSek=account.total_value_sek;
- const hasReportedTotalSek=reportedTotalSek!==null&&reportedTotalSek!==undefined&&Number.isFinite(Number(reportedTotalSek));
- const totalSek=hasReportedTotalSek?Number(reportedTotalSek):(accountAssets.length?sumAssetField("value_sek"):totalEur*fxRate);
+ const reportedSek=reportedTotalSek===null||reportedTotalSek===undefined?NaN:Number(reportedTotalSek);
+ const hasReportedTotalSek=Number.isFinite(reportedSek)&&reportedSek>=0;
+ const totalSek=accountAssets.length&&assetTotalSek>0&&(!hasReportedTotalSek||reportedSek===0)
+  ?assetTotalSek:(hasReportedTotalSek?reportedSek:totalEur*fxRate);
  const hasTotalData=hasReportedTotal||accountAssets.length>0;
+ // The headline is always the account's total EUR value; the second line is
+ // always the converted SEK value. Trading P/L is rendered only in its own tile.
  $("tradeTotalValue").textContent=hasTotalData?((account.valuation_complete===false?"Minst ":"")+tradeNumber(totalEur,2)+" EUR"):"Saldo saknas";
- $("tradeTotalValueEur").textContent=hasTotalData?tradeSek(totalSek)+" värde i SEK":"Kunde inte läsa kontots värde";
+ $("tradeTotalValueSek").textContent=hasTotalData?tradeSek(totalSek)+" totalt kontovärde":"Kontosaldot kunde inte verifieras";
  $("tradeAvailable").textContent=tradeNumber(account.available_eur,4)+" EUR";
  $("tradeAvailableEur").textContent=tradeSek(account.available_eur_sek)+" tillgängligt för köp";
  const investedSek=positions.reduce((sum,p)=>sum+(Number(p.market_value_sek)||0),0);
