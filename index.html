@@ -3175,9 +3175,8 @@ function renderTradeHistory(team,account){
   if(value===null||value===undefined||value==="")return 0;
   if(typeof value==="number"&&Number.isFinite(value)&&value>0)return value<100000000000?value*1000:value;
   const textValue=String(value).trim();
-  if(/^\\d+(?:\\.\\d+)?$/.test(textValue)){
-   const numeric=Number(textValue);return Number.isFinite(numeric)&&numeric>0?(numeric<100000000000?numeric*1000:numeric):0;
-  }
+  const numeric=Number(textValue);
+  if(Number.isFinite(numeric)&&numeric>0)return numeric<100000000000?numeric*1000:numeric;
   const parsed=Date.parse(textValue);
   return Number.isFinite(parsed)?parsed:0;
  };
