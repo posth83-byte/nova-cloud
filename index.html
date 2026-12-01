@@ -3008,8 +3008,19 @@ $("tradeAccessPanel").hidden=false;$("tradeDashboardContent").hidden=true;
 function renderTradeDashboard(data){
  const account=data.account||{},team=data.trade_ai||{},positions=team.positions||[];
  const fxRate=Number(account.fx?.eur_sek)||11.2;
- $("tradeTotalValue").textContent=(account.valuation_complete?"":"Minst ")+tradeNumber(account.total_value_eur,2)+" EUR";
- $("tradeTotalValueEur").textContent=tradeSek(account.total_value_sek)+" värde i SEK";
+ // Keep the headline total visible even if an older/mismatched API response
+ // omits the aggregate fields: derive it from Kraken's individually valued assets.
+ const accountAssets=Array.isArray(account.assets)?account.assets:[];
+ const sumAssetField=field=>accountAssets.reduce((sum,asset)=>sum+(Number(asset?.[field])||0),0);
+ const reportedTotalEur=account.total_value_eur;
+ const hasReportedTotal=reportedTotalEur!==null&&reportedTotalEur!==undefined&&Number.isFinite(Number(reportedTotalEur));
+ const totalEur=hasReportedTotal?Number(reportedTotalEur):sumAssetField("value_eur");
+ const reportedTotalSek=account.total_value_sek;
+ const hasReportedTotalSek=reportedTotalSek!==null&&reportedTotalSek!==undefined&&Number.isFinite(Number(reportedTotalSek));
+ const totalSek=hasReportedTotalSek?Number(reportedTotalSek):(accountAssets.length?sumAssetField("value_sek"):totalEur*fxRate);
+ const hasTotalData=hasReportedTotal||accountAssets.length>0;
+ $("tradeTotalValue").textContent=hasTotalData?((account.valuation_complete===false?"Minst ":"")+tradeNumber(totalEur,2)+" EUR"):"Saldo saknas";
+ $("tradeTotalValueEur").textContent=hasTotalData?tradeSek(totalSek)+" värde i SEK":"Kunde inte läsa kontots värde";
  $("tradeAvailable").textContent=tradeNumber(account.available_eur,4)+" EUR";
  $("tradeAvailableEur").textContent=tradeSek(account.available_eur_sek)+" tillgängligt för köp";
  const investedSek=positions.reduce((sum,p)=>sum+(Number(p.market_value_sek)||0),0);
