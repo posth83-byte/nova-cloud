@@ -734,14 +734,21 @@ def run_live_tick() -> dict[str, Any]:
                 if actual_asset_balance != qty:
                     ledger_quantity_before = qty
                     if actual_asset_balance < qty:
-                        # Kraken is authoritative for the quantity that can
-                        # actually be sold. Keep the existing per-unit cost
-                        # basis when an external sale/fee reduced the holding.
+                        shortfall_ratio = (qty - actual_asset_balance) / qty
+                        legacy_base_fee = Decimal("0.008")
+                        total_cost_basis = qty * _d(position["cost_basis_sek"])
+                        if abs(shortfall_ratio - legacy_base_fee) <= Decimal("0.0001"):
+                            reconciliation_reason = "legacy_0.8pct_base_asset_fee"
+                        else:
+                            reconciliation_reason = "kraken_balance_below_ledger"
+                        # Preserve the position's total recorded cost basis
+                        # while capping quantity to Kraken's verified balance.
+                        reconciled_basis = total_cost_basis / actual_asset_balance
                         position = {
                             **position,
                             "quantity": format(actual_asset_balance, "f"),
+                            "cost_basis_sek": format(reconciled_basis, "f"),
                         }
-                        reconciliation_reason = "kraken_balance_below_ledger"
                     else:
                         # Extra exchange units have no verified acquisition
                         # history. Blend in the current mark as an explicitly
