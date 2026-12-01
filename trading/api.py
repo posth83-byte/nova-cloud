@@ -471,24 +471,44 @@ async def live_dashboard(request: Request, x_trade_dashboard_token: str | None =
             })
         eur_balance = Decimal(str(account["eur_balance"]))
         available_eur_sek = (eur_balance * rate).quantize(Decimal("0.01"))
-        markets = scan_markets(quote="EUR", limit=100).get("markets", [])
+        # Account balance and valuation above are the dashboard's critical path.
+        # Optional market/news/history panels must never hide a valid Kraken total.
+        dashboard_warnings = []
+        try:
+            markets = scan_markets(quote="EUR", limit=100).get("markets", [])
+        except Exception as exc:
+            markets = []
+            dashboard_warnings.append("Marknadsradarn tillfälligt otillgänglig: " + type(exc).__name__)
         minimum_order_eur = _minimum_market_order_eur(markets)
         can_afford_minimum_order = (
             minimum_order_eur is not None and eur_balance >= minimum_order_eur
         )
-        # Keep the live opportunity radar populated even when EUR cash is
-        # temporarily zero: candidates remain watch-only until their exchange
-        # minimum is affordable. The live worker independently enforces sizing.
-        radar = rank_opportunities(
-            markets,
-            equity_sek=max(0.0, float(available_eur_sek)),
-            eur_sek=float(rate),
-            limit=15,
-        )
-        # Independent, read-only RSS scan; does not touch the live worker or order state.
-        news_radar = build_news_radar()
-        intents = list_recent_order_intents(30)
-        kraken_closed_orders = get_recent_closed_orders(50)
+        try:
+            # Candidates remain watch-only until the exchange minimum is affordable.
+            radar = rank_opportunities(
+                markets,
+                equity_sek=max(0.0, float(available_eur_sek)),
+                eur_sek=float(rate),
+                limit=15,
+            )
+        except Exception as exc:
+            radar = {"candidates": []}
+            dashboard_warnings.append("Möjlighetsradarn tillfälligt otillgänglig: " + type(exc).__name__)
+        try:
+            news_radar = build_news_radar()
+        except Exception as exc:
+            news_radar = {"status": "unavailable", "items": []}
+            dashboard_warnings.append("Nyhetsradarn tillfälligt otillgänglig: " + type(exc).__name__)
+        try:
+            intents = list_recent_order_intents(30)
+        except Exception as exc:
+            intents = []
+            dashboard_warnings.append("Orderjournalen tillfälligt otillgänglig: " + type(exc).__name__)
+        try:
+            kraken_closed_orders = get_recent_closed_orders(50)
+        except Exception as exc:
+            kraken_closed_orders = []
+            dashboard_warnings.append("Krakens orderhistorik tillfälligt otillgänglig: " + type(exc).__name__)
         orders_enabled = _live_orders_enabled(state)
         worker_status = dict(state.get("worker") or {})
         drawdown_buy_blocked = bool(worker_status.get("last_drawdown_buy_blocked", False))
@@ -561,6 +581,7 @@ async def live_dashboard(request: Request, x_trade_dashboard_token: str | None =
             "orders_enabled": orders_enabled,
             "withdrawals_enabled": False,
             "valuation_status": "complete" if valuation["valuation_complete"] else "partial_unpriced_assets",
+            "dashboard_warnings": dashboard_warnings,
         }
     except HTTPException:
         raise
