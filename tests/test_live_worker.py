@@ -109,21 +109,28 @@ class LiveWorkerTests(unittest.TestCase):
         with (
             patch.dict("os.environ", {"TRADE_LIVE_ENABLED": "true"}),
             patch.object(live_worker, "load_or_create_live_state", return_value=(state, 10)),
-            patch.object(
-                live_worker, "_acquire_lease",
-                side_effect=lambda current, revision, now: (current, revision + 1, "lease"),
-            ),
+            patch.object(live_worker, "fetch_eur_sek_rate", return_value={
+                "rate": 11.0, "age_days": 0, "date": "2026-12-01",
+            }),
+            patch.object(live_worker, "scan_markets", return_value={"markets": [], "markets_found": 0}),
+            patch.object(live_worker, "build_news_radar", return_value={
+                "status": "available", "headline_count": 0, "headlines": [],
+            }),
+            patch.object(live_worker, "save_live_state", side_effect=lambda s, r: r + 1),
         ):
             result = live_worker.run_live_tick()
 
         self.assertTrue(result["ok"])
-        self.assertEqual(result["status"], "emergency_stopped")
+        self.assertEqual(result["status"], "monitor_only_emergency_stopped")
+        self.assertTrue(result["monitor_only"])
         self.assertFalse(state["enabled"])
         self.assertTrue(state["emergency_stop"])
         self.assertEqual(state["stop_reason"], "EUR/SEK-kursen kunde inte hämtas.")
         self.assertFalse(result["orders_enabled"])
         self.assertFalse(result["buying_enabled"])
         self.assertFalse(result["selling_enabled"])
+        self.assertTrue(state["worker"]["monitor_only"])
+        self.assertEqual(state["worker"]["last_blocker"], "manual_emergency_stop_monitor_only")
 
     def test_confirmed_buy_fill_updates_live_cash_and_cost_basis(self):
         intent = {
@@ -569,18 +576,37 @@ class LiveWorkerTests(unittest.TestCase):
         self.assertFalse(result["buying_enabled"])
         self.assertFalse(result["selling_enabled"])
 
-    def test_disabled_live_state_does_not_contact_kraken(self):
+    def test_disabled_live_state_runs_monitor_only_without_order_permissions(self):
         state = dict(self.state)
         state["enabled"] = False
         with (
             patch.object(live_worker, "load_or_create_live_state", return_value=(state, 2)),
+            patch.object(live_worker, "fetch_eur_sek_rate", return_value={
+                "rate": 11.0, "age_days": 0, "date": "2026-12-01",
+            }),
             patch.object(live_worker, "run_read_only_preflight") as preflight,
-            patch.object(live_worker, "scan_markets") as markets,
+            patch.object(live_worker, "scan_markets", return_value={
+                "markets": [{"symbol": "LINK/EUR"}], "markets_found": 100,
+            }) as markets,
+            patch.object(live_worker, "rank_opportunities", return_value={
+                "candidates": [{"symbol": "LINK/EUR"}],
+            }),
+            patch.object(live_worker, "build_news_radar", return_value={
+                "status": "available", "headline_count": 0, "headlines": [],
+            }),
+            patch.object(live_worker, "execute_journaled_limit_order") as execute,
+            patch.object(live_worker, "save_live_state", side_effect=lambda s, r: r + 1),
         ):
             result = live_worker.run_live_tick()
-        self.assertEqual(result["status"], "disabled")
+        self.assertEqual(result["status"], "monitor_only_paused")
+        self.assertTrue(result["monitor_only"])
+        self.assertEqual(result["markets_scanned"], 1)
+        self.assertEqual(result["opportunities_found"], 1)
+        self.assertFalse(state["enabled"])
+        self.assertTrue(state["worker"]["monitor_only"])
         preflight.assert_not_called()
-        markets.assert_not_called()
+        markets.assert_called_once()
+        execute.assert_not_called()
 
 
     def test_live_watchlist_keeps_fast_lane_and_scans_oldest_markets_first(self):
