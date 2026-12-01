@@ -396,6 +396,30 @@ def run_live_tick() -> dict[str, Any]:
         state["worker"] = worker
         revision = save_live_state(state, revision)
 
+    # FX outages are data-availability failures, not evidence of an unsafe
+    # account or order. Retry the exact FX-related stops on the next tick.
+    fx_data_stop = (
+        bool(state.get("emergency_stop"))
+        and (
+            str(state.get("stop_reason") or "").startswith("EUR/SEK-kursen")
+            or str(state.get("stop_reason") or "").startswith("Valutakällan")
+        )
+    )
+    if fx_data_stop:
+        previous_reason = str(state.get("stop_reason") or "")[:240]
+        state["enabled"] = True
+        state["emergency_stop"] = False
+        state["stop_reason"] = None
+        worker = dict(state.get("worker") or {})
+        worker.update({
+            "status": "retry_wait",
+            "last_error": previous_reason,
+            "last_blocker": "transient_eur_sek_data_unavailable",
+            "last_transient_error_at": now.isoformat(),
+        })
+        state["worker"] = worker
+        revision = save_live_state(state, revision)
+
     if state.get("emergency_stop") or not state.get("enabled"):
         worker["status"] = "emergency_stopped" if state.get("emergency_stop") else "disabled"
         state["worker"] = worker
@@ -971,6 +995,35 @@ def run_live_tick() -> dict[str, Any]:
             "selling_enabled": True,
             "withdrawals_enabled": False,
         }
+    except StrategyDataError as exc:
+        # FX data is required for safe EUR/SEK accounting, but a feed outage
+        # must not latch the account in emergency_stop. No order is sent here.
+        reason = str(exc)[:240]
+        try:
+            state = _clear_lease(state)
+            worker = dict(state.get("worker") or {})
+            worker.update({
+                "status": "retry_wait",
+                "last_error": reason,
+                "last_blocker": "transient_eur_sek_data_unavailable",
+                "last_transient_error_at": datetime.now(timezone.utc).isoformat(),
+                "last_tick_at": datetime.now(timezone.utc).isoformat(),
+            })
+            state["worker"] = worker
+            revision = save_live_state(state, revision)
+            return {
+                "ok": False, "status": "retry_wait", "reason": reason,
+                "revision": revision, "live_enabled": bool(state.get("enabled")),
+                "orders_enabled": False, "buying_enabled": False,
+                "selling_enabled": False, "withdrawals_enabled": False,
+            }
+        except LiveStoreError:
+            return {
+                "ok": False, "status": "journal_unavailable",
+                "reason": "Livejournalen kunde inte uppdateras; ingen ny order får skickas.",
+                "live_enabled": False, "orders_enabled": False,
+                "withdrawals_enabled": False,
+            }
     except KrakenPublicAPIError as exc:
         # A public market-data outage must not permanently disable a healthy
         # account or strand existing holdings. No order is sent on this tick;
