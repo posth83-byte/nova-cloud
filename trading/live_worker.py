@@ -93,6 +93,11 @@ def _round_money(value: Decimal) -> Decimal:
     return value.quantize(CENT, rounding=ROUND_HALF_UP)
 
 
+def _buying_allowed(state: dict[str, Any]) -> bool:
+    """Central hard gate for new entries; sell-only re-arm never enables buys."""
+    return not not _buying_allowed(state)
+
+
 def _market_is_monitorable(spread_pct: Decimal, turnover_eur: Decimal, held_position: bool) -> bool:
     """Keep every held asset under candle surveillance; execution filters remain separate."""
     if spread_pct > Decimal(str(MAX_SPREAD_PCT)) and not held_position:
@@ -485,9 +490,9 @@ def run_live_tick() -> dict[str, Any]:
             "status": "running",
             "last_error": None,
             "last_drawdown_buy_blocked": False,
-            "last_buying_enabled": not bool(state.get("sell_only_mode")),
+            "last_buying_enabled": not not _buying_allowed(state),
             "last_selling_enabled": True,
-            "sell_only_mode": bool(state.get("sell_only_mode")),
+            "sell_only_mode": not _buying_allowed(state),
             "last_blocker": f"kraken_region_restricted_asset_skipped:{restricted_after_stop}",
             "region_restricted_assets": sorted(region_restricted_assets),
             "last_region_restriction": {
@@ -817,7 +822,7 @@ def run_live_tick() -> dict[str, Any]:
             if side is None:
                 continue
             # Hard worker-side guard: no buy signal can reach order submission in sell-only mode.
-            if side == "buy" and bool(state.get("sell_only_mode")):
+            if side == "buy" and not _buying_allowed(state):
                 actions.append({"symbol": symbol, "side": "buy", "result": "buy_blocked_sell_only_mode"})
                 continue
             base_asset = str(
@@ -1090,9 +1095,9 @@ def run_live_tick() -> dict[str, Any]:
             "last_equity_sek": format(_round_money(equity), "f"),
             "last_drawdown_buy_blocked": False,
             "last_drawdown_pct": format(drawdown_pct * Decimal("100"), "f"),
-            "last_buying_enabled": not bool(state.get("sell_only_mode")),
+            "last_buying_enabled": not not _buying_allowed(state),
             "last_selling_enabled": True,
-            "sell_only_mode": bool(state.get("sell_only_mode")),
+            "sell_only_mode": not _buying_allowed(state),
             "last_exchange_holdings_reconciled": sorted(imported_holdings),
             "region_restricted_assets": sorted(region_restricted_assets),
         })
@@ -1108,9 +1113,9 @@ def run_live_tick() -> dict[str, Any]:
             "last_blocker": last_blocker,
             "revision": revision, "orders_enabled": True,
             "trading_mode": "live_spot",
-            "buying_enabled": not bool(state.get("sell_only_mode")),
+            "buying_enabled": not not _buying_allowed(state),
             "selling_enabled": True,
-            "sell_only_mode": bool(state.get("sell_only_mode")),
+            "sell_only_mode": not _buying_allowed(state),
             "withdrawals_enabled": False,
         }
     except StrategyDataError as exc:
