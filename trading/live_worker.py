@@ -52,8 +52,8 @@ MIN_TURNOVER_EUR = 10_000.0
 # Keep the best 15 opportunities on every tick and use the remaining slots
 # for oldest-first coverage. With ~100 markets this refreshes the full universe
 # in roughly two ticks without flooding Kraken with one request per market.
-MAX_LIVE_WATCHLIST = 60
-LIVE_PRIORITY_MARKETS = 15
+MAX_LIVE_WATCHLIST = 15
+LIVE_PRIORITY_MARKETS = 10
 # IOC exits must be marketable against a slightly moving order book. Keep a
 # strict 0.5% price collar so the remainder is canceled rather than selling
 # at an unbounded market price.
@@ -91,6 +91,22 @@ def _d(value: Any) -> Decimal:
 
 def _round_money(value: Decimal) -> Decimal:
     return value.quantize(CENT, rounding=ROUND_HALF_UP)
+
+
+def _market_is_monitorable(spread_pct: Decimal, turnover_eur: Decimal, held_position: bool) -> bool:
+    """Keep every held asset under candle surveillance; execution filters remain separate."""
+    if spread_pct > Decimal(str(MAX_SPREAD_PCT)) and not held_position:
+        return False
+    if turnover_eur < Decimal(str(MIN_TURNOVER_EUR)) and not held_position:
+        return False
+    return True
+
+
+def _below_exchange_minimum(quantity: Decimal, limit_price: Decimal, market: dict[str, Any]) -> bool:
+    """Check Kraken's hard volume and quote-cost minimums before validation."""
+    min_qty = _d(market.get("min_order_qty") or 0)
+    min_cost = _d(market.get("min_cost_quote") or 0)
+    return quantity <= ZERO or quantity < min_qty or quantity * limit_price < min_cost
 
 
 def _acquire_lease(
@@ -560,12 +576,10 @@ def run_live_tick() -> dict[str, Any]:
             ).upper()
             if base_asset in region_restricted_assets and not held_position:
                 continue
-            # A held position may be monitored even when turnover is below the
-            # entry threshold. Keep the spread ceiling as an execution-quality
-            # guard; never let a weak market block unrelated positions.
-            if spread > Decimal(str(MAX_SPREAD_PCT)):
-                continue
-            if turnover < Decimal(str(MIN_TURNOVER_EUR)) and not held_position:
+            # Held positions stay under candle surveillance even when their
+            # spread/turnover is poor. A wide spread blocks execution below,
+            # not monitoring, so exits are not silently starved.
+            if not _market_is_monitorable(spread, turnover, held_position):
                 continue
             minimum_eur = max(min_cost, min_qty * ask)
             if minimum_eur > ZERO:
@@ -716,10 +730,8 @@ def run_live_tick() -> dict[str, Any]:
                 )
                 lot_decimals = int(market.get("lot_decimals") or 8)
                 qty = raw_qty.quantize(Decimal(1).scaleb(-lot_decimals), rounding=ROUND_DOWN)
-                min_qty = _d(market.get("min_order_qty") or 0)
-                min_cost = _d(market.get("min_cost_quote") or 0)
-                if qty <= ZERO or qty < min_qty or qty * limit_price < min_cost:
-                    actions.append({"symbol": symbol, "result": "below_exchange_minimum"})
+                if _below_exchange_minimum(qty, limit_price, market):
+                    actions.append({"symbol": symbol, "side": side, "result": "below_exchange_minimum"})
                     continue
             else:
                 qty = _d(position["quantity"])
@@ -792,6 +804,12 @@ def run_live_tick() -> dict[str, Any]:
                     continue
                 lot_decimals = int(market.get("lot_decimals") or 8)
                 qty = qty.quantize(Decimal(1).scaleb(-lot_decimals), rounding=ROUND_DOWN)
+                if spread > Decimal(str(MAX_SPREAD_PCT)):
+                    actions.append({"symbol": symbol, "side": side, "result": "sell_blocked_wide_spread"})
+                    continue
+                if _below_exchange_minimum(qty, limit_price, market):
+                    actions.append({"symbol": symbol, "side": side, "result": "sell_below_exchange_minimum"})
+                    continue
 
             # Persist the candle cursor before placing any order. If the
             # process crashes after a fill, this signal cannot fire twice.
