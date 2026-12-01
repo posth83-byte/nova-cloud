@@ -334,7 +334,7 @@ def _monitor_stopped_positions(state: dict[str, Any], revision: int, now: dateti
             except (KrakenPublicAPIError, StrategyDataError, ValueError, TypeError, KeyError):
                 continue
         worker.update({"status": "monitor_only_emergency_stop", "last_tick_at": now.isoformat(), "last_monitor_at": now.isoformat(), "last_monitor_markets_scanned": scanned, "last_monitor_positions": len(symbols), "last_monitor_sell_signals": signals, "last_selling_enabled": False, "last_buying_enabled": False, "last_blocker": str(state.get("stop_reason") or "live_trading_disabled")[:240], "market_scan_at": dict(list(scan_times.items())[-150:]), "last_error": None})
-        state["worker"] = _clear_lease({**state, "worker": worker})
+        state = _clear_lease({**state, "worker": worker})
         revision = save_live_state(state, revision)
         return {"ok": True, "status": "monitor_only_emergency_stop", "live_enabled": False, "orders_enabled": False, "buying_enabled": False, "selling_enabled": False, "withdrawals_enabled": False, "markets_scanned": scanned, "positions_monitored": len(symbols), "sell_signals_detected": len(signals), "revision": revision}
     except (LiveStoreError, KrakenPublicAPIError, ValueError, TypeError):
