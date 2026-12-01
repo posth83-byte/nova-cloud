@@ -18,33 +18,46 @@ class StrategyDataError(RuntimeError):
 
 
 def fetch_eur_sek_rate() -> dict[str, Any]:
-    query = urllib.parse.urlencode({"base": "EUR", "symbols": "SEK"})
-    request = urllib.request.Request(
-        "https://api.frankfurter.dev/v1/latest?" + query,
-        headers={"User-Agent": "NOVA-Cloud-Trade-Preview/1.0"},
+    """Fetch a fresh EUR/SEK reference rate with a free independent fallback."""
+    sources = [
+        (
+            "Frankfurter reference rates",
+            "https://api.frankfurter.dev/v1/latest?base=EUR&symbols=SEK",
+        ),
+        (
+            "Frankfurter fallback endpoint",
+            "https://api.frankfurter.app/latest?from=EUR&to=SEK",
+        ),
+    ]
+    failures = []
+    for source, url in sources:
+        request = urllib.request.Request(
+            url,
+            headers={"User-Agent": "NOVA-Cloud-Trade/1.1"},
+        )
+        try:
+            with urllib.request.urlopen(request, timeout=10) as response:
+                payload = json.loads(response.read().decode("utf-8"))
+            rate = float(payload["rates"]["SEK"])
+            rate_date = date.fromisoformat(payload["date"])
+            age_days = (datetime.now(timezone.utc).date() - rate_date).days
+            if rate <= 0 or age_days < 0 or age_days > 4:
+                failures.append(f"{source}: stale_or_invalid_rate")
+                continue
+            return {
+                "base": "EUR",
+                "quote": "SEK",
+                "rate": rate,
+                "date": rate_date.isoformat(),
+                "age_days": age_days,
+                "source": source,
+            }
+        except (urllib.error.URLError, TimeoutError, json.JSONDecodeError,
+                KeyError, TypeError, ValueError, OSError) as exc:
+            failures.append(f"{source}: {type(exc).__name__}")
+    raise StrategyDataError(
+        "EUR/SEK-kursen kunde inte hämtas från tillgängliga kostnadsfria källor."
     )
-    try:
-        with urllib.request.urlopen(request, timeout=12) as response:
-            payload = json.loads(response.read().decode("utf-8"))
-    except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as exc:
-        raise StrategyDataError("EUR/SEK-kursen kunde inte hämtas.") from exc
-    try:
-        rate = float(payload["rates"]["SEK"])
-        rate_date = date.fromisoformat(payload["date"])
-    except (KeyError, TypeError, ValueError) as exc:
-        raise StrategyDataError("Valutakällan returnerade ett ogiltigt svar.") from exc
-    age_days = (datetime.now(timezone.utc).date() - rate_date).days
-    if rate <= 0 or age_days < 0 or age_days > 4:
-        raise StrategyDataError("EUR/SEK-kursen är för gammal eller ogiltig.")
-    return {
-        "base": "EUR",
-        "quote": "SEK",
-        "rate": rate,
-        "date": rate_date.isoformat(),
-        "age_days": age_days,
-        "source": "Frankfurter reference rates",
-    }
-
 
 def build_strategy_preview(
     markets: list[dict[str, Any]],
