@@ -731,42 +731,44 @@ def run_live_tick() -> dict[str, Any]:
                         "detail": "Innehavets fria Kraken-saldo kunde inte verifieras; positionen lämnas orörd.",
                     })
                     continue
-                if actual_asset_balance < qty:
-                    # A legacy Kraken buy could charge its 0.8% fee in the
-                    # base asset. The old ledger recorded gross vol_exec,
-                    # while Kraken's spendable balance reflects net quantity.
-                    # Reconcile only this exact, known legacy fee pattern;
-                    # any other shortfall remains isolated and cannot be sold.
-                    shortfall_ratio = (qty - actual_asset_balance) / qty
-                    legacy_base_fee = Decimal("0.008")
-                    if abs(shortfall_ratio - legacy_base_fee) <= Decimal("0.0001"):
-                        total_cost_basis = qty * _d(position["cost_basis_sek"])
-                        reconciled_basis = total_cost_basis / actual_asset_balance
+                if actual_asset_balance != qty:
+                    ledger_quantity_before = qty
+                    if actual_asset_balance < qty:
+                        # Kraken is authoritative for the quantity that can
+                        # actually be sold. Keep the existing per-unit cost
+                        # basis when an external sale/fee reduced the holding.
                         position = {
                             **position,
                             "quantity": format(actual_asset_balance, "f"),
-                            "cost_basis_sek": format(reconciled_basis, "f"),
                         }
-                        positions[symbol] = position
-                        state["positions"] = positions
-                        worker["last_balance_reconciliation"] = {
-                            "symbol": symbol,
-                            "reason": "legacy_0.8pct_base_asset_fee",
-                            "ledger_quantity_before": format(qty, "f"),
-                            "exchange_available": format(actual_asset_balance, "f"),
-                        }
-                        qty = actual_asset_balance
+                        reconciliation_reason = "kraken_balance_below_ledger"
                     else:
-                        # Isolate a balance mismatch to this position. Never sell
-                        # more than Kraken reports as available, and do not halt
-                        # unrelated monitoring or other independently valid positions.
-                        actions.append({
-                            "symbol": symbol,
-                            "result": "position_balance_mismatch",
-                            "ledger_quantity": format(qty, "f"),
-                            "exchange_available": format(actual_asset_balance, "f"),
-                        })
-                        continue
+                        # Extra exchange units have no verified acquisition
+                        # history. Blend in the current mark as an explicitly
+                        # estimated basis so realized P/L is never fabricated.
+                        old_basis = _d(position["cost_basis_sek"])
+                        extra_quantity = actual_asset_balance - qty
+                        estimated_extra_basis = _d(market.get("last") or "0") * rate
+                        blended_basis = (
+                            qty * old_basis + extra_quantity * estimated_extra_basis
+                        ) / actual_asset_balance
+                        position = {
+                            **position,
+                            "quantity": format(actual_asset_balance, "f"),
+                            "cost_basis_sek": format(blended_basis, "f"),
+                            "basis_estimated": True,
+                            "reconciled_from_kraken_balance": True,
+                        }
+                        reconciliation_reason = "kraken_balance_above_ledger_estimated_basis"
+                    positions[symbol] = position
+                    state["positions"] = positions
+                    worker["last_balance_reconciliation"] = {
+                        "symbol": symbol,
+                        "reason": reconciliation_reason,
+                        "ledger_quantity_before": format(ledger_quantity_before, "f"),
+                        "exchange_available": format(actual_asset_balance, "f"),
+                    }
+                    qty = actual_asset_balance
                 bid = _d(market["bid"])
                 price_decimals = int(market.get("price_decimals") or 8)
                 # A limit at the snapshot bid can become non-marketable
