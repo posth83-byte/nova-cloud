@@ -613,11 +613,14 @@ async def live_status():
     orders_enabled = gate_enabled and bool(state.get("enabled")) and not bool(state.get("emergency_stop")) and creds_ready
     worker_status = dict(state.get("worker") or {})
     drawdown_buy_blocked = bool(worker_status.get("last_drawdown_buy_blocked", False))
-    buying_enabled = orders_enabled and not drawdown_buy_blocked
+    sell_only_mode = bool(state.get("sell_only_mode"))
+    buying_enabled = orders_enabled and not drawdown_buy_blocked and not sell_only_mode
     visible_risk = dict(state.get("risk") or {})
     visible_risk.pop("daily_loss_limit_pct", None)
     if state.get("emergency_stop"):
         mode = "live_spot_emergency_stopped"
+    elif orders_enabled and sell_only_mode:
+        mode = "live_spot_sell_only"
     elif orders_enabled:
         mode = "live_spot"
     elif not gate_enabled:
