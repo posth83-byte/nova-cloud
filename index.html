@@ -3149,33 +3149,71 @@ async function loadTradeChart(pair,period,containerId){
 function renderTradeHistory(team,account){
  const target=$("tradeHistory");target.replaceChildren();
  const fxRate=Number(account.fx?.eur_sek)||11.2;
- const trades=team.trades||[],tradeIds=new Set(trades.map(trade=>trade.client_order_id).filter(Boolean)),intents=(team.order_intents||[]).filter(intent=>!tradeIds.has(intent.client_order_id));
- const krakenOrders=account.closed_orders||[],tradeTxids=new Set((team.order_intents||[]).map(x=>x.txid).filter(Boolean));
- if(!trades.length&&!intents.length&&!krakenOrders.length){target.textContent="Kraken rapporterar inga avslutade order i den senaste historiken.";return}
- const section=document.createElement("div");section.className="trade-muted";section.textContent="KRAKEN · SENASTE AVSLUTADE ORDER (kontoövergripande)";target.append(section);
- krakenOrders.slice(0,30).forEach(order=>{
-  const row=document.createElement("div");row.className="trade-history-row";
-  const left=document.createElement("div"),side=document.createElement("b");side.className=order.side==="buy"?"buy":"sell";
-  side.textContent=(order.side==="buy"?"KÖP ":order.side==="sell"?"SÄLJ ":"ORDER ")+(order.pair||"Okänt par");
-  const executed=Number(order.filled_volume)||0,stamp=order.closed_at||order.opened_at;
-  const when=stamp?tradeTime(new Date(Number(stamp)*1000).toISOString()):"Tid saknas";
-  const small=document.createElement("small");
-  small.textContent=when+" · "+String(order.status||"okänd status").toUpperCase()+" · Fyllt "+tradeNumber(order.filled_volume,8)+" / "+tradeNumber(order.volume,8)+" · Snitt "+tradeNumber(order.average_price,8)+" · Kostnad "+tradeNumber(order.cost,4)+" EUR · Avgift "+tradeNumber(order.fee,4)+" EUR · "+(tradeTxids.has(order.txid)?"TRADE AI":"KRAKEN-KONTO");
-  left.append(side,small);const right=document.createElement("span");right.textContent=executed>0?"AVSLUT":"EJ FYLLD";row.append(left,right);target.append(row);
+ const trades=Array.isArray(team.trades)?team.trades:[];
+ const intents=Array.isArray(team.order_intents)?team.order_intents:[];
+ const krakenOrders=Array.isArray(account.closed_orders)?account.closed_orders:[];
+ const events=[];
+ const seen=new Set();
+ const toMillis=value=>{
+  if(value===null||value===undefined||value==="")return 0;
+  const numeric=Number(value);
+  if(Number.isFinite(numeric)&&numeric>0)return numeric<100000000000?numeric*1000:numeric;
+  const parsed=Date.parse(String(value));
+  return Number.isFinite(parsed)?parsed:0;
+ };
+ const add=(key,event)=>{if(!key||seen.has(key))return;seen.add(key);events.push(event)};
+ const intentByTxid=new Map(intents.filter(x=>x.txid).map(x=>[String(x.txid),x]));
+ const intentByClientId=new Map(intents.filter(x=>x.client_order_id).map(x=>[String(x.client_order_id),x]));
+ krakenOrders.forEach(order=>{
+  const stamp=order.closed_at||order.opened_at;
+  const matchedIntent=intentByTxid.get(String(order.txid||""));
+  add("kraken:"+String(order.txid||order.pair+":"+stamp),{
+   kind:"exchange",time:toMillis(stamp),order,matchedIntent
+  });
  });
- trades.slice(0,15).forEach(trade=>{
-  const row=document.createElement("div");row.className="trade-history-row";
-  const left=document.createElement("div"),side=document.createElement("b");side.className=trade.side==="buy"?"buy":"sell";side.textContent=(trade.side==="buy"?"KÖP ":"SÄLJ ")+(trade.pair||"");
-  const feeSek=Number(trade.fee_sek)||0,realizedSek=Number(trade.realized_pnl_sek)||0;
-  const small=document.createElement("small");small.textContent=tradeTime(trade.timestamp)+" · "+tradeNumber(trade.quantity,8)+" st · Avgift "+tradeNumber(feeSek/fxRate,2)+" EUR ("+tradeSek(feeSek)+")";
-  left.append(side,small);const right=document.createElement("span");right.textContent="Realiserat "+tradeNumber(realizedSek/fxRate,2)+" EUR · "+tradeSek(realizedSek);row.append(left,right);target.append(row);
+ trades.forEach(trade=>{
+  const stamp=trade.timestamp;
+  const clientId=String(trade.client_order_id||"");
+  const matchingIntent=clientId?intentByClientId.get(clientId):null;
+  add("trade:"+(clientId||String(trade.pair)+":"+String(stamp)+":"+String(trade.side)),{
+   kind:"trade",time:toMillis(stamp),trade
+  });
  });
- intents.slice(0,15).forEach(intent=>{
+ intents.forEach(intent=>{
+  const stamp=intent.updated_at||intent.created_at;
+  add("intent:"+(intent.client_order_id||intent.txid||String(intent.symbol)+":"+String(stamp)),{
+   kind:"intent",time:toMillis(stamp),intent
+  });
+ });
+ if(!events.length){target.textContent="Kraken rapporterar inga avslutade order i den senaste historiken.";return}
+ events.sort((a,b)=>b.time-a.time);
+ const section=document.createElement("div");section.className="trade-muted";section.textContent="SENASTE ORDER & AFFÄRER · SORTERAT EFTER VERKLIG TID";target.append(section);
+ events.slice(0,40).forEach(event=>{
   const row=document.createElement("div");row.className="trade-history-row";
-  const left=document.createElement("div"),side=document.createElement("b");side.textContent=(intent.side||"").toUpperCase()+" · "+(intent.symbol||"Order");
-  const filled=Number(intent.filled_volume)||0,closed=String(intent.status||"").toLowerCase()==="closed"&&filled>0;
-  const small=document.createElement("small");small.textContent=tradeTime(intent.created_at)+" · "+(closed?"AVSLUT BEKRÄFTAT":intent.status||"okänd status")+" · Fyllt "+tradeNumber(intent.filled_volume,8)+" · Kostnad "+tradeNumber(intent.fill_cost_eur,4)+" EUR · Avgift "+tradeNumber(intent.fee_eur,4)+" EUR";
-  left.append(side,small);const right=document.createElement("span");right.textContent=intent.ledger_applied?"BOKFÖRD":closed?"VÄNTAR PÅ BOKFÖRING":"AVSTÄMNING";row.append(left,right);target.append(row);
+  const left=document.createElement("div"),side=document.createElement("b");
+  let rightText="",detail="";
+  if(event.kind==="exchange"){
+   const order=event.order,executed=Number(order.filled_volume)||0;
+   side.className=order.side==="buy"?"buy":"sell";
+   side.textContent=(order.side==="buy"?"KÖP ":order.side==="sell"?"SÄLJ ":"ORDER ")+(order.pair||"Okänt par");
+   const when=event.time?tradeTime(new Date(event.time).toISOString()):"Tid saknas";
+   const source=event.matchedIntent?"TRADE AI":"KRAKEN-KONTO";
+   detail=when+" · "+String(order.status||"okänd status").toUpperCase()+" · Fyllt "+tradeNumber(order.filled_volume,8)+" / "+tradeNumber(order.volume,8)+" · Snitt "+tradeNumber(order.average_price,8)+" · Kostnad "+tradeNumber(order.cost,4)+" EUR · Avgift "+tradeNumber(order.fee,4)+" EUR · "+source;
+   rightText=executed>0?"AVSLUT":"EJ FYLLD";
+  }else if(event.kind==="trade"){
+   const trade=event.trade,feeSek=Number(trade.fee_sek)||0,realizedSek=Number(trade.realized_pnl_sek)||0;
+   side.className=trade.side==="buy"?"buy":"sell";
+   side.textContent=(trade.side==="buy"?"KÖP ":"SÄLJ ")+(trade.pair||"");
+   detail=tradeTime(trade.timestamp)+" · "+tradeNumber(trade.quantity,8)+" st · Avgift "+tradeNumber(feeSek/fxRate,2)+" EUR ("+tradeSek(feeSek)+")";
+   rightText="Realiserat "+tradeNumber(realizedSek/fxRate,2)+" EUR · "+tradeSek(realizedSek);
+  }else{
+   const intent=event.intent,filled=Number(intent.filled_volume)||0,closed=String(intent.status||"").toLowerCase()==="closed"&&filled>0;
+   side.textContent=(intent.side||"").toUpperCase()+" · "+(intent.symbol||"Order");
+   detail=tradeTime(intent.updated_at||intent.created_at)+" · "+(closed?"AVSLUT BEKRÄFTAT":intent.status||"okänd status")+" · Fyllt "+tradeNumber(intent.filled_volume,8)+" · Kostnad "+tradeNumber(intent.fill_cost_eur,4)+" EUR · Avgift "+tradeNumber(intent.fee_eur,4)+" EUR";
+   rightText=intent.ledger_applied?"BOKFÖRD":closed?"VÄNTAR PÅ BOKFÖRING":"AVSTÄMNING";
+  }
+  const small=document.createElement("small");small.textContent=detail;
+  left.append(side,small);const right=document.createElement("span");right.textContent=rightText;row.append(left,right);target.append(row);
  });
 }
 function renderTradeNews(news){
