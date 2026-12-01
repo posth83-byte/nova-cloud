@@ -29,6 +29,11 @@ on:
         required: true
         type: boolean
         default: false
+      sell_only_rearm:
+        description: "Reactivate exits for existing holdings only; all new buys stay blocked"
+        required: true
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -47,9 +52,11 @@ jobs:
         env:
           START_URL: https://nova-cloud-c4t9.onrender.com/api/trading/live/start
           PAUSE_URL: https://nova-cloud-c4t9.onrender.com/api/trading/live/pause
+          SELL_ONLY_URL: https://nova-cloud-c4t9.onrender.com/api/trading/live/sell-only/start
           WORKER_URL: https://nova-cloud-c4t9.onrender.com/api/trading/live/worker-tick
           ARM_LIVE: ${{ inputs.arm_live || 'false' }}
           PAUSE_LIVE: ${{ inputs.pause_live || 'false' }}
+          SELL_ONLY_REARM: ${{ inputs.sell_only_rearm || 'false' }}
         shell: bash
         run: |
           set -euo pipefail
@@ -57,8 +64,12 @@ jobs:
             echo "GitHub Actions OIDC is not available for this run."
             exit 1
           fi
-          if [[ "$ARM_LIVE" == "true" && "$PAUSE_LIVE" == "true" ]]; then
-            echo "Choose either arm_live or pause_live, not both."
+          selected_modes=0
+          if [[ "$ARM_LIVE" == "true" ]]; then selected_modes=$((selected_modes + 1)); fi
+          if [[ "$PAUSE_LIVE" == "true" ]]; then selected_modes=$((selected_modes + 1)); fi
+          if [[ "$SELL_ONLY_REARM" == "true" ]]; then selected_modes=$((selected_modes + 1)); fi
+          if (( selected_modes > 1 )); then
+            echo "Choose only one live control action."
             exit 1
           fi
 
@@ -70,6 +81,15 @@ jobs:
           if [[ "$PAUSE_LIVE" == "true" ]]; then
             response="$(curl --fail --silent --show-error --max-time 30 \
               -X POST "${PAUSE_URL}" \
+              -H "Authorization: Bearer ${oidc_token}" \
+              -H "Content-Type: application/json" -d '{}')"
+            printf '%s\n' "$response"
+            exit 0
+          fi
+
+          if [[ "$SELL_ONLY_REARM" == "true" ]]; then
+            response="$(curl --fail --silent --show-error --max-time 45 \
+              -X POST "${SELL_ONLY_URL}" \
               -H "Authorization: Bearer ${oidc_token}" \
               -H "Content-Type: application/json" -d '{}')"
             printf '%s\n' "$response"
