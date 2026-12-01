@@ -65,9 +65,9 @@ jobs:
             exit 1
           fi
           selected_modes=0
-          [[ "$ARM_LIVE" == "true" ]] && ((selected_modes+=1))
-          [[ "$PAUSE_LIVE" == "true" ]] && ((selected_modes+=1))
-          [[ "$SELL_ONLY_REARM" == "true" ]] && ((selected_modes+=1))
+          if [[ "$ARM_LIVE" == "true" ]]; then selected_modes=$((selected_modes + 1)); fi
+          if [[ "$PAUSE_LIVE" == "true" ]]; then selected_modes=$((selected_modes + 1)); fi
+          if [[ "$SELL_ONLY_REARM" == "true" ]]; then selected_modes=$((selected_modes + 1)); fi
           if (( selected_modes > 1 )); then
             echo "Choose only one live control action."
             exit 1
