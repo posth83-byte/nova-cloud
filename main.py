@@ -1785,6 +1785,7 @@ async def trade_live_scheduler_loop():
                         "markets_scanned": result.get("markets_scanned"),
                         "candles_evaluated": result.get("candles_evaluated"),
                         "last_blocker": result.get("last_blocker"),
+                        "actions": (result.get("actions") or [])[:20],
                     }
                     print(
                         "TRADE_LIVE_INTERNAL_SCHEDULER_TICK "
