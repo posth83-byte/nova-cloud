@@ -300,32 +300,9 @@ def run_live_tick() -> dict[str, Any]:
     worker["last_tick_at"] = now.isoformat()
     state["worker"] = worker
 
-    # One-time migration: clear the legacy automatic 2% daily-loss stop.
-    # Portfolio drawdown no longer disables rotation; manual emergency stops
-    # and unrelated execution failures still remain fail-closed.
-    daily_loss_reason = "Dagens förlustgräns på 2 procent är nådd."
-    if state.get("emergency_stop") and state.get("stop_reason") == daily_loss_reason:
-        state["enabled"] = True
-        state["emergency_stop"] = False
-        state["stop_reason"] = None
-        state.pop("buy_blocked_reason", None)
-        state.pop("buy_blocked_day_key", None)
-        worker = dict(state.get("worker") or {})
-        worker.update({
-            "status": "running",
-            "last_error": None,
-            "last_blocker": "legacy_daily_loss_stop_cleared",
-        })
-        state["worker"] = worker
-        revision = save_live_state(state, revision)
-    # Remove all legacy daily-loss controls from persisted live state.
-    state.pop("buy_blocked_reason", None)
-    state.pop("buy_blocked_day_key", None)
-    risk_settings = dict(state.get("risk") or {})
-    if "daily_loss_limit_pct" in risk_settings:
-        risk_settings.pop("daily_loss_limit_pct", None)
-        state["risk"] = risk_settings
-        revision = save_live_state(state, revision)
+    # A persisted loss stop is a safety latch, not a legacy setting to migrate
+    # away. Only an explicit, authenticated manual re-arm may clear it. Keep
+    # historical block metadata and risk settings intact for auditability.
 
     # A regional asset restriction is market-specific, not an account-wide
     # permission failure. Recover only this exact Kraken error, remember the
