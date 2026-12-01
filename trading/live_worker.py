@@ -292,6 +292,62 @@ def _recover_unapplied(
     return state, revision, True
 
 
+def _monitor_stopped_positions(state: dict[str, Any], revision: int, now: datetime) -> dict[str, Any]:
+    """Read-only sell-signal surveillance while the live safety latch is active."""
+    state, revision, lease_id = _acquire_lease(state, revision, now)
+    if lease_id is None:
+        return {"ok": True, "status": "already_running", "live_enabled": False, "orders_enabled": False, "buying_enabled": False, "selling_enabled": False, "withdrawals_enabled": False}
+    try:
+        positions = dict(state.get("positions") or {})
+        symbols = sorted(str(symbol).upper() for symbol in positions)
+        result = scan_markets(quote="EUR", limit=100, include_symbols=symbols)
+        markets = {str(row.get("symbol") or "").upper(): row for row in (result.get("markets") or [])}
+        try:
+            fx_rate = _d(fetch_eur_sek_rate()["rate"])
+        except StrategyDataError:
+            fx_rate = None
+        worker = dict(state.get("worker") or {})
+        processed = dict(worker.get("processed_candles") or {})
+        scan_times = dict(worker.get("market_scan_at") or {})
+        signals = []
+        scanned = 0
+        for symbol in symbols:
+            market = markets.get(symbol)
+            if not market:
+                continue
+            try:
+                history = fetch_ohlc_candles(symbol, interval=5, api_pair=market.get("api_pair"), min_order_qty=market.get("min_order_qty"), min_cost_eur=market.get("min_cost_quote"))
+                scanned += 1
+                scan_times[symbol] = now.isoformat()
+                candles = history.get("candles") or []
+                if len(candles) < 37:
+                    continue
+                cursor = int(processed.get(symbol) or 0)
+                _, cross_down = _cross_signal(candles, after_timestamp=cursor)
+                momentum_exit = _momentum_exit_signal(candles, after_timestamp=cursor)
+                take_profit = False
+                if fx_rate is not None:
+                    take_profit = should_take_profit_exit(positions[symbol], bid_eur=float(market.get("bid") or 0), eur_sek=float(fx_rate), fee_rate=float((state.get("risk") or {}).get("fee_rate") or 0.004), now=now, min_hold_minutes=15.0, min_profit_sek=1.0, min_profit_pct=0.004, sell_price_buffer_pct=float(SELL_IOC_PRICE_BUFFER))
+                if cross_down or momentum_exit or take_profit:
+                    reasons = [name for name, active in (("trend_cross_down", cross_down), ("momentum_exit", momentum_exit), ("net_profit_target", take_profit)) if active]
+                    signals.append({"symbol": symbol, "reasons": reasons, "detected_at": now.isoformat(), "execution": "blocked_by_emergency_stop"})
+            except (KrakenPublicAPIError, StrategyDataError, ValueError, TypeError, KeyError):
+                continue
+        worker.update({"status": "monitor_only_emergency_stop", "last_tick_at": now.isoformat(), "last_monitor_at": now.isoformat(), "last_monitor_markets_scanned": scanned, "last_monitor_positions": len(symbols), "last_monitor_sell_signals": signals, "last_selling_enabled": False, "last_buying_enabled": False, "last_blocker": str(state.get("stop_reason") or "live_trading_disabled")[:240], "market_scan_at": dict(list(scan_times.items())[-150:]), "last_error": None})
+        state["worker"] = _clear_lease({**state, "worker": worker})
+        revision = save_live_state(state, revision)
+        return {"ok": True, "status": "monitor_only_emergency_stop", "live_enabled": False, "orders_enabled": False, "buying_enabled": False, "selling_enabled": False, "withdrawals_enabled": False, "markets_scanned": scanned, "positions_monitored": len(symbols), "sell_signals_detected": len(signals), "revision": revision}
+    except (LiveStoreError, KrakenPublicAPIError, ValueError, TypeError):
+        state = _clear_lease(state)
+        worker = dict(state.get("worker") or {})
+        worker.update({"status": "monitor_retry_wait", "last_tick_at": now.isoformat(), "last_monitor_error": "read_only_market_data_unavailable", "last_selling_enabled": False, "last_buying_enabled": False})
+        state["worker"] = worker
+        try:
+            save_live_state(state, revision)
+        except LiveStoreError:
+            pass
+        return {"ok": False, "status": "monitor_retry_wait", "live_enabled": False, "orders_enabled": False, "buying_enabled": False, "selling_enabled": False, "withdrawals_enabled": False}
+
 def run_live_tick() -> dict[str, Any]:
     """Evaluate closed Kraken candles and execute at most one guarded Spot order."""
     state, revision = load_or_create_live_state()
@@ -397,6 +453,8 @@ def run_live_tick() -> dict[str, Any]:
         revision = save_live_state(state, revision)
 
     if state.get("emergency_stop") or not state.get("enabled"):
+        if state.get("positions"):
+            return _monitor_stopped_positions(state, revision, now)
         worker["status"] = "emergency_stopped" if state.get("emergency_stop") else "disabled"
         state["worker"] = worker
         return {
