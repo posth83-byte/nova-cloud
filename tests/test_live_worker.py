@@ -569,6 +569,37 @@ class LiveWorkerTests(unittest.TestCase):
         self.assertFalse(result["buying_enabled"])
         self.assertFalse(result["selling_enabled"])
 
+    def test_daily_loss_emergency_stop_is_not_auto_cleared(self):
+        state = dict(self.state)
+        state["enabled"] = False
+        state["emergency_stop"] = True
+        state["stop_reason"] = "Dagens förlustgräns på 2 procent är nådd."
+        state["buy_blocked_reason"] = "Dagens förlustgräns på 2 procent är nådd."
+        state["risk"]["daily_loss_limit_pct"] = "0.02"
+
+        with (
+            patch.dict("os.environ", {"TRADE_LIVE_ENABLED": "true"}),
+            patch.object(live_worker, "load_or_create_live_state", return_value=(state, 4)),
+            patch.object(live_worker, "run_read_only_preflight") as preflight,
+            patch.object(live_worker, "scan_markets") as markets,
+            patch.object(live_worker, "save_live_state") as save,
+        ):
+            result = live_worker.run_live_tick()
+
+        self.assertEqual(result["status"], "emergency_stopped")
+        self.assertFalse(state["enabled"])
+        self.assertTrue(state["emergency_stop"])
+        self.assertEqual(
+            state["stop_reason"], "Dagens förlustgräns på 2 procent är nådd."
+        )
+        self.assertEqual(
+            state["buy_blocked_reason"], "Dagens förlustgräns på 2 procent är nådd."
+        )
+        self.assertEqual(state["risk"]["daily_loss_limit_pct"], "0.02")
+        preflight.assert_not_called()
+        markets.assert_not_called()
+        save.assert_not_called()
+
     def test_disabled_live_state_does_not_contact_kraken(self):
         state = dict(self.state)
         state["enabled"] = False
