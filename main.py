@@ -3879,7 +3879,14 @@ async def home():
             detail="index.html kunde inte hittas."
         )
 
-    return FileResponse(INDEX_FILE)
+    return FileResponse(
+        INDEX_FILE,
+        headers={
+            "Cache-Control": "no-store, no-cache, must-revalidate, max-age=0",
+            "Pragma": "no-cache",
+            "Expires": "0",
+        },
+    )
 
 
 # ==========================================
