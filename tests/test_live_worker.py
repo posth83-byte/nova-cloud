@@ -132,6 +132,57 @@ class LiveWorkerTests(unittest.TestCase):
         self.assertTrue(state["worker"]["monitor_only"])
         self.assertEqual(state["worker"]["last_blocker"], "manual_emergency_stop_monitor_only")
 
+    def test_monitor_only_scans_held_positions_for_sell_signals_without_orders(self):
+        state = dict(self.state)
+        state["enabled"] = False
+        state["emergency_stop"] = True
+        state["stop_reason"] = "Manuell säkerhetsspärr."
+        state["positions"] = {
+            "LINK/EUR": {
+                "quantity": "1.5", "cost_basis_sek": "100",
+                "base_asset": "LINK", "opened_at": "2026-11-30T00:00:00+00:00",
+            }
+        }
+        market = {
+            "symbol": "LINK/EUR", "api_pair": "LINKEUR",
+            "base_asset": "LINK", "bid": 12.0, "last": 12.1,
+            "min_order_qty": 0.01, "min_cost_quote": 1.0,
+        }
+        candles = [{"timestamp": 1000 + i * 300, "close": 12.0} for i in range(40)]
+        with (
+            patch.dict("os.environ", {"TRADE_LIVE_ENABLED": "true"}),
+            patch.object(live_worker, "load_or_create_live_state", return_value=(state, 5)),
+            patch.object(live_worker, "fetch_eur_sek_rate", return_value={"rate": 11.2}),
+            patch.object(live_worker, "scan_markets", return_value={
+                "markets": [market], "markets_found": 1,
+            }),
+            patch.object(live_worker, "fetch_ohlc_candles", return_value={"candles": candles}),
+            patch.object(live_worker, "_cross_signal", return_value=(False, True)),
+            patch.object(live_worker, "_momentum_exit_signal", return_value=False),
+            patch.object(live_worker, "should_take_profit_exit", return_value=False),
+            patch.object(live_worker, "build_news_radar", return_value={
+                "status": "available", "headline_count": 0, "headlines": [],
+            }),
+            patch.object(live_worker, "rank_opportunities", return_value={"candidates": []}),
+            patch.object(live_worker, "save_live_state", side_effect=lambda current, revision: revision + 1),
+            patch.object(live_worker, "execute_journaled_limit_order") as execute,
+        ):
+            result = live_worker.run_live_tick()
+
+        self.assertEqual(result["status"], "monitor_only_emergency_stopped")
+        self.assertTrue(result["monitor_only"])
+        self.assertEqual(state["worker"]["last_monitor_positions_scanned"], 1)
+        self.assertEqual(len(state["worker"]["last_monitor_sell_signals"]), 1)
+        self.assertEqual(
+            state["worker"]["last_monitor_sell_signals"][0]["execution"],
+            "blocked_by_emergency_stop",
+        )
+        self.assertFalse(state["enabled"])
+        self.assertTrue(state["emergency_stop"])
+        self.assertFalse(result["orders_enabled"])
+        self.assertFalse(result["selling_enabled"])
+        execute.assert_not_called()
+
     def test_confirmed_buy_fill_updates_live_cash_and_cost_basis(self):
         intent = {
             "client_order_id": "a" * 32,

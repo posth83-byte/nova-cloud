@@ -346,6 +346,64 @@ def _run_monitor_only_tick(
     except Exception as exc:
         warnings.append("markets:" + type(exc).__name__)
 
+    # Evaluate exit signals for held positions using closed candles only.
+    # This is surveillance: the monitor-only path never validates or submits orders.
+    sell_signals = []
+    positions = dict(state.get("positions") or {})
+    previous_processed = dict(worker.get("processed_candles") or {})
+    for symbol, position in positions.items():
+        market = next(
+            (row for row in markets if str(row.get("symbol") or "").upper() == str(symbol).upper()),
+            None,
+        )
+        if not market:
+            continue
+        try:
+            history = fetch_ohlc_candles(
+                str(symbol), interval=5, api_pair=market.get("api_pair"),
+                min_order_qty=market.get("min_order_qty"),
+                min_cost_eur=market.get("min_cost_quote"),
+            )
+            candles = history.get("candles") or []
+            if len(candles) < 37:
+                continue
+            cursor = int(previous_processed.get(str(symbol)) or 0)
+            _, cross_down = _cross_signal(candles, after_timestamp=cursor)
+            momentum_exit = _momentum_exit_signal(candles, after_timestamp=cursor)
+            take_profit = False
+            if rate is not None:
+                take_profit = should_take_profit_exit(
+                    position,
+                    bid_eur=float(market.get("bid") or 0),
+                    eur_sek=float(rate),
+                    fee_rate=float((state.get("risk") or {}).get("fee_rate") or 0.004),
+                    now=now,
+                    min_hold_minutes=15.0,
+                    min_profit_sek=1.0,
+                    min_profit_pct=0.004,
+                    sell_price_buffer_pct=float(SELL_IOC_PRICE_BUFFER),
+                )
+            if cross_down or momentum_exit or take_profit:
+                reasons = [
+                    name for name, active in (
+                        ("trend_cross_down", cross_down),
+                        ("momentum_exit", momentum_exit),
+                        ("net_profit_target", take_profit),
+                    ) if active
+                ]
+                sell_signals.append({
+                    "symbol": str(symbol),
+                    "reasons": reasons,
+                    "detected_at": now.isoformat(),
+                    "execution": "blocked_by_emergency_stop",
+                })
+        except Exception as exc:
+            warnings.append("position:" + type(exc).__name__)
+
+    worker["last_monitor_positions_scanned"] = len(positions)
+    worker["last_monitor_sell_signals"] = sell_signals
+    worker["last_monitor_sell_signals_at"] = now.isoformat()
+
     try:
         news = build_news_radar(limit=30)
         worker["last_news_status"] = str(news.get("status") or "available")
