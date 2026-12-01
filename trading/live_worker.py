@@ -95,7 +95,7 @@ def _round_money(value: Decimal) -> Decimal:
 
 def _buying_allowed(state: dict[str, Any]) -> bool:
     """Central hard gate for new entries; sell-only re-arm never enables buys."""
-    return not not _buying_allowed(state)
+    return not bool(state.get("sell_only_mode"))
 
 
 def _market_is_monitorable(spread_pct: Decimal, turnover_eur: Decimal, held_position: bool) -> bool:
@@ -490,7 +490,7 @@ def run_live_tick() -> dict[str, Any]:
             "status": "running",
             "last_error": None,
             "last_drawdown_buy_blocked": False,
-            "last_buying_enabled": not not _buying_allowed(state),
+            "last_buying_enabled": _buying_allowed(state),
             "last_selling_enabled": True,
             "sell_only_mode": not _buying_allowed(state),
             "last_blocker": f"kraken_region_restricted_asset_skipped:{restricted_after_stop}",
@@ -1095,7 +1095,7 @@ def run_live_tick() -> dict[str, Any]:
             "last_equity_sek": format(_round_money(equity), "f"),
             "last_drawdown_buy_blocked": False,
             "last_drawdown_pct": format(drawdown_pct * Decimal("100"), "f"),
-            "last_buying_enabled": not not _buying_allowed(state),
+            "last_buying_enabled": _buying_allowed(state),
             "last_selling_enabled": True,
             "sell_only_mode": not _buying_allowed(state),
             "last_exchange_holdings_reconciled": sorted(imported_holdings),
@@ -1113,7 +1113,7 @@ def run_live_tick() -> dict[str, Any]:
             "last_blocker": last_blocker,
             "revision": revision, "orders_enabled": True,
             "trading_mode": "live_spot",
-            "buying_enabled": not not _buying_allowed(state),
+            "buying_enabled": _buying_allowed(state),
             "selling_enabled": True,
             "sell_only_mode": not _buying_allowed(state),
             "withdrawals_enabled": False,
