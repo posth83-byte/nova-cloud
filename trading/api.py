@@ -512,7 +512,8 @@ async def live_dashboard(request: Request, x_trade_dashboard_token: str | None =
         orders_enabled = _live_orders_enabled(state)
         worker_status = dict(state.get("worker") or {})
         drawdown_buy_blocked = bool(worker_status.get("last_drawdown_buy_blocked", False))
-        buying_enabled = orders_enabled and not drawdown_buy_blocked
+        sell_only_mode = bool(state.get("sell_only_mode"))
+        buying_enabled = orders_enabled and not drawdown_buy_blocked and not sell_only_mode
         visible_risk = dict(state.get("risk") or {})
         visible_risk.pop("daily_loss_limit_pct", None)
         safe_intents = []
@@ -560,11 +561,9 @@ async def live_dashboard(request: Request, x_trade_dashboard_token: str | None =
                 "orders_enabled": orders_enabled,
                 "buying_enabled": buying_enabled,
                 "selling_enabled": orders_enabled,
-                "trading_mode": "live_spot" if orders_enabled else "disabled",
-                "buy_blocked_reason": (
-                    worker_status.get("last_blocker")
-                    if drawdown_buy_blocked else None
-                ),
+                "sell_only_mode": sell_only_mode,
+                "trading_mode": ("live_spot_sell_only" if orders_enabled and sell_only_mode else "live_spot" if orders_enabled else "disabled"),
+                "buy_blocked_reason": ("Säljläge aktivt – nya köp är avstängda." if sell_only_mode else worker_status.get("last_blocker") if drawdown_buy_blocked else None),
                 "emergency_stop": bool(state.get("emergency_stop")),
                 "cash_ledger_sek": state.get("cash_sek"),
                 "positions": positions,
@@ -614,11 +613,14 @@ async def live_status():
     orders_enabled = gate_enabled and bool(state.get("enabled")) and not bool(state.get("emergency_stop")) and creds_ready
     worker_status = dict(state.get("worker") or {})
     drawdown_buy_blocked = bool(worker_status.get("last_drawdown_buy_blocked", False))
-    buying_enabled = orders_enabled and not drawdown_buy_blocked
+    sell_only_mode = bool(state.get("sell_only_mode"))
+    buying_enabled = orders_enabled and not drawdown_buy_blocked and not sell_only_mode
     visible_risk = dict(state.get("risk") or {})
     visible_risk.pop("daily_loss_limit_pct", None)
     if state.get("emergency_stop"):
         mode = "live_spot_emergency_stopped"
+    elif orders_enabled and sell_only_mode:
+        mode = "live_spot_sell_only"
     elif orders_enabled:
         mode = "live_spot"
     elif not gate_enabled:
@@ -645,11 +647,9 @@ async def live_status():
         "orders_enabled": orders_enabled,
         "buying_enabled": buying_enabled,
         "selling_enabled": orders_enabled,
-        "buy_blocked_reason": (
-            worker_status.get("last_blocker")
-            if drawdown_buy_blocked else None
-        ),
-        "trading_mode": mode,
+        "sell_only_mode": sell_only_mode,
+        "buy_blocked_reason": ("Säljläge aktivt – nya köp är avstängda." if sell_only_mode else worker_status.get("last_blocker") if drawdown_buy_blocked else None),
+        "trading_mode": "live_spot_sell_only" if orders_enabled and sell_only_mode else mode,
         "withdrawals_enabled": False,
         "budget_policy": "all_available_kraken_eur_balance",
         "live_order_engine": "guarded_autonomous_spot_worker",
@@ -660,6 +660,55 @@ async def live_status():
             if orders_enabled else
             "Liveorder är spärrad tills servergrind, Kraken-nycklar och aktiverat livekonto är klara."
         ),
+    }
+
+
+@router.post("/live/sell-only/start")
+async def live_sell_only_start(
+    x_trade_control_token: str | None = Header(default=None),
+    authorization: str | None = Header(default=None),
+):
+    """Re-arm exits for existing holdings while hard-blocking all buys."""
+    _manual_control_guard(
+        x_trade_control_token, authorization,
+        allowed_workflows={
+            "posth83-byte/nova-cloud/.github/workflows/trade-live-scheduler.yml@refs/heads/main",
+            "posth83-byte/nova-cloud/.github/workflows/trade-live-scheduler-v2.yml@refs/heads/main"
+        },
+    )
+    if not _live_server_gate_enabled():
+        raise HTTPException(status_code=409, detail="Livehandelns servergrind är avstängd.")
+    try:
+        state, revision = load_or_create_live_state()
+        fx = fetch_eur_sek_rate()
+        preflight = run_read_only_preflight(Decimal(str(fx["rate"])))
+        if not preflight.get("connected") or not preflight.get("open_orders_clear"):
+            raise HTTPException(status_code=409, detail="Kraken-kontot eller öppna order klarade inte säkerhetskontrollen.")
+        previous_stop_reason = state.get("stop_reason")
+        state["enabled"] = True
+        state["emergency_stop"] = False
+        state["stop_reason"] = None
+        state["sell_only_mode"] = True
+        state["sell_only_armed_at"] = datetime.now(timezone.utc).isoformat()
+        state["sell_only_previous_stop_reason"] = str(previous_stop_reason or "")[:240]
+        worker = dict(state.get("worker") or {})
+        worker.update({
+            "status": "armed_sell_only", "last_error": None,
+            "last_blocker": "sell_only_mode_new_buys_disabled",
+            "last_buying_enabled": False, "last_selling_enabled": True,
+            "sell_only_mode": True,
+        })
+        state["worker"] = worker
+        next_revision = save_live_state(state, revision)
+    except HTTPException:
+        raise
+    except (LiveStoreError, StrategyDataError, KrakenPrivateAPIError) as exc:
+        raise HTTPException(status_code=503, detail="Säljbevakning kunde inte återaktiveras säkert.") from exc
+    return {
+        "ok": True, "live_enabled": True, "sell_only_mode": True,
+        "buying_enabled": False, "selling_enabled": True,
+        "open_orders_clear": True, "withdrawals_enabled": False,
+        "revision": next_revision,
     }
 
 
@@ -689,6 +738,8 @@ async def live_start(
                 status_code=409,
                 detail="Nödstoppet är aktivt och måste granskas separat.",
             )
+        if state.get("sell_only_mode"):
+            raise HTTPException(status_code=409, detail="Säljläge är aktivt. Köp kan inte återaktiveras via vanlig live-start.")
         fx = fetch_eur_sek_rate()
         preflight = run_read_only_preflight(Decimal(str(fx["rate"])))
         if not preflight.get("connected") or not preflight.get("open_orders_clear"):
