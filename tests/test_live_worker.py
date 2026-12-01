@@ -100,14 +100,11 @@ class LiveWorkerTests(unittest.TestCase):
         self.assertTrue(result["buying_enabled"])
         self.assertTrue(result["selling_enabled"])
 
-    def test_fx_feed_outage_retries_without_latching_emergency_stop(self):
+    def test_fx_emergency_stop_requires_manual_reenable(self):
         state = dict(self.state)
         state["enabled"] = False
         state["emergency_stop"] = True
         state["stop_reason"] = "EUR/SEK-kursen kunde inte hämtas."
-
-        def save(updated, revision):
-            return revision + 1
 
         with (
             patch.dict("os.environ", {"TRADE_LIVE_ENABLED": "true"}),
@@ -116,24 +113,16 @@ class LiveWorkerTests(unittest.TestCase):
                 live_worker, "_acquire_lease",
                 side_effect=lambda current, revision, now: (current, revision + 1, "lease"),
             ),
-            patch.object(
-                live_worker, "fetch_eur_sek_rate",
-                side_effect=live_worker.StrategyDataError("EUR/SEK-kursen kunde inte hämtas."),
-            ),
-            patch.object(live_worker, "save_live_state", side_effect=save),
         ):
             result = live_worker.run_live_tick()
 
-        self.assertFalse(result["ok"])
-        self.assertEqual(result["status"], "retry_wait")
-        self.assertTrue(state["enabled"])
-        self.assertFalse(state["emergency_stop"])
-        self.assertIsNone(state["stop_reason"])
-        self.assertEqual(
-            state["worker"]["last_blocker"],
-            "transient_eur_sek_data_unavailable",
-        )
+        self.assertTrue(result["ok"])
+        self.assertEqual(result["status"], "emergency_stopped")
+        self.assertFalse(state["enabled"])
+        self.assertTrue(state["emergency_stop"])
+        self.assertEqual(state["stop_reason"], "EUR/SEK-kursen kunde inte hämtas.")
         self.assertFalse(result["orders_enabled"])
+        self.assertFalse(result["buying_enabled"])
         self.assertFalse(result["selling_enabled"])
 
     def test_confirmed_buy_fill_updates_live_cash_and_cost_basis(self):
