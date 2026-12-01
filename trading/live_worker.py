@@ -355,7 +355,7 @@ def _run_monitor_only_tick(
         warnings.append("news:" + type(exc).__name__)
 
     worker["last_monitor_warnings"] = warnings
-    worker["last_error"] = "; ".join(warnings)[:200] if warnings else None
+    worker["last_monitor_error"] = "; ".join(warnings)[:200] if warnings else None
     worker["last_monitor_at"] = now.isoformat()
     state["worker"] = worker
     next_revision = save_live_state(state, revision)
