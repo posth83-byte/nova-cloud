@@ -125,6 +125,42 @@ class LiveWorkerTests(unittest.TestCase):
         self.assertFalse(result["buying_enabled"])
         self.assertFalse(result["selling_enabled"])
 
+    def test_emergency_stop_monitors_positions_without_submitting_orders(self):
+        state = dict(self.state)
+        state["enabled"] = False
+        state["emergency_stop"] = True
+        state["stop_reason"] = "Manuell säkerhetsspärr."
+        state["positions"] = {"LINK/EUR": {"quantity": "1.5", "cost_basis_sek": "100", "base_asset": "LINK", "opened_at": "2026-11-30T00:00:00+00:00"}}
+        market = {"symbol": "LINK/EUR", "api_pair": "LINKEUR", "base_asset": "LINK", "bid": 12.0, "last": 12.1, "min_order_qty": 0.01, "min_cost_quote": 1.0}
+        candles = [{"timestamp": 1000 + i * 300, "close": 12.0} for i in range(40)]
+        with (
+            patch.dict("os.environ", {"TRADE_LIVE_ENABLED": "true"}),
+            patch.object(live_worker, "load_or_create_live_state", return_value=(state, 5)),
+            patch.object(live_worker, "_acquire_lease", side_effect=lambda current, revision, now: (current, revision + 1, "lease")),
+            patch.object(live_worker, "scan_markets", return_value={"markets": [market]}) as scan,
+            patch.object(live_worker, "fetch_ohlc_candles", return_value={"candles": candles}),
+            patch.object(live_worker, "fetch_eur_sek_rate", return_value={"rate": 11.2}),
+            patch.object(live_worker, "_cross_signal", return_value=(False, True)),
+            patch.object(live_worker, "_momentum_exit_signal", return_value=False),
+            patch.object(live_worker, "should_take_profit_exit", return_value=False),
+            patch.object(live_worker, "save_live_state", side_effect=lambda current, revision: revision + 1),
+            patch.object(live_worker, "execute_journaled_limit_order") as execute,
+            patch.object(live_worker, "get_account_balances") as balances,
+            patch.object(live_worker, "run_read_only_preflight") as preflight,
+        ):
+            result = live_worker.run_live_tick()
+        self.assertEqual(result["status"], "monitor_only_emergency_stop")
+        self.assertEqual(result["positions_monitored"], 1)
+        self.assertEqual(result["sell_signals_detected"], 1)
+        self.assertFalse(state["enabled"])
+        self.assertTrue(state["emergency_stop"])
+        self.assertEqual(state["worker"]["status"], "monitor_only_emergency_stop")
+        self.assertFalse(result["orders_enabled"])
+        self.assertFalse(result["selling_enabled"])
+        scan.assert_called_once()
+        execute.assert_not_called()
+        balances.assert_not_called()
+        preflight.assert_not_called()
     def test_confirmed_buy_fill_updates_live_cash_and_cost_basis(self):
         intent = {
             "client_order_id": "a" * 32,
