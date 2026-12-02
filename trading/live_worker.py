@@ -48,6 +48,9 @@ from trading.live_store import (
 
 MAX_OPEN_POSITIONS = 3
 MAX_SPREAD_PCT = 0.35
+# Existing positions may still be exited through a bounded IOC limit when the
+# spread is wider than the entry filter. Above 1.0% we wait for better liquidity.
+MAX_SELL_SPREAD_PCT = Decimal("1.00")
 MIN_TURNOVER_EUR = 10_000.0
 # Keep the best 15 opportunities on every tick and use the remaining slots
 # for oldest-first coverage. With ~100 markets this refreshes the full universe
@@ -112,6 +115,78 @@ def _below_exchange_minimum(quantity: Decimal, limit_price: Decimal, market: dic
     min_qty = _d(market.get("min_order_qty") or 0)
     min_cost = _d(market.get("min_cost_quote") or 0)
     return quantity <= ZERO or quantity < min_qty or quantity * limit_price < min_cost
+
+
+def _minimum_aware_buy_quantity(
+    raw_quantity: Decimal,
+    limit_price: Decimal,
+    market: dict[str, Any],
+    *,
+    lot_decimals: int,
+    spend_budget_sek: Decimal,
+    eur_sek: Decimal,
+    fee_rate: Decimal,
+    slippage_rate: Decimal,
+) -> Decimal:
+    """Round up a just-short exchange minimum only when the real cash budget covers it."""
+    lot = Decimal(1).scaleb(-int(lot_decimals))
+    quantity = raw_quantity.quantize(lot, rounding=ROUND_DOWN)
+    min_qty = _d(market.get("min_order_qty") or 0)
+    min_cost = _d(market.get("min_cost_quote") or 0)
+    required = max(min_qty, min_cost / limit_price if min_cost > ZERO else ZERO)
+    if required <= ZERO or not (
+        quantity < min_qty or quantity * limit_price < min_cost
+    ):
+        return quantity
+    required = required.quantize(lot, rounding=ROUND_UP)
+    required_cost_sek = (
+        required * limit_price * eur_sek
+        * (Decimal("1") + fee_rate + slippage_rate)
+    )
+    if required_cost_sek <= spend_budget_sek:
+        return required
+    return quantity
+
+
+def _is_transient_private_error(error: Any) -> bool:
+    """Recognize retryable Kraken transport/rate-limit failures, not auth or permission errors."""
+    message = str(error or "").lower()
+    return (
+        "kunde inte verifieras" in message
+        or "http 429" in message
+        or bool(re.search(r"http 5[0-9]{2}", message))
+        or "eapi:rate limit exceeded" in message
+        or "eservice:unavailable" in message
+    )
+
+
+def _open_order_matches_pair(
+    open_orders: dict[str, Any], pair: str, symbol: str
+) -> bool:
+    """Block only an order on this pair; an unidentifiable open order fails closed locally."""
+    expected = {
+        str(value or "").upper().replace("/", "").replace(".", "")
+        for value in (pair, symbol)
+    }
+    for order in (open_orders or {}).values():
+        if not isinstance(order, dict):
+            return True
+        descr = order.get("descr") or {}
+        if not isinstance(descr, dict):
+            descr = {}
+        existing = str(
+            descr.get("pair") or order.get("pair") or ""
+        ).upper().replace("/", "").replace(".", "")
+        if not existing:
+            return True
+        if existing in expected:
+            return True
+    return False
+
+
+def _sell_spread_allowed(spread_pct: Decimal) -> bool:
+    """Permit exits through a wider spread only while the IOC price collar remains bounded."""
+    return spread_pct <= MAX_SELL_SPREAD_PCT
 
 
 def _acquire_lease(
@@ -566,8 +641,10 @@ def run_live_tick() -> dict[str, Any]:
         fx = fetch_eur_sek_rate()
         rate = _d(fx["rate"])
         preflight = run_read_only_preflight(rate)
-        if not preflight.get("connected") or not preflight.get("open_orders_clear"):
-            raise LiveWorkerError("Kraken-kontot eller öppna order klarade inte säkerhetskontrollen.")
+        if not preflight.get("connected"):
+            raise LiveWorkerError("Kraken-kontot klarade inte anslutningskontrollen.")
+        # Open orders are handled per pair immediately before execution. An
+        # unrelated order must not emergency-stop the whole portfolio worker.
         balances = get_account_balances()
         eur_balance = _d(balances.get("ZEUR", balances.get("EUR", "0")))
         # Kraken is the source of truth for spendable EUR cash. This lets
@@ -874,7 +951,14 @@ def run_live_tick() -> dict[str, Any]:
                     limit_price * rate * (Decimal("1") + fee_rate + slippage)
                 )
                 lot_decimals = int(market.get("lot_decimals") or 8)
-                qty = raw_qty.quantize(Decimal(1).scaleb(-lot_decimals), rounding=ROUND_DOWN)
+                qty = _minimum_aware_buy_quantity(
+                    raw_qty, limit_price, market,
+                    lot_decimals=lot_decimals,
+                    spend_budget_sek=spend_budget,
+                    eur_sek=rate,
+                    fee_rate=fee_rate,
+                    slippage_rate=slippage,
+                )
                 if _below_exchange_minimum(qty, limit_price, market):
                     actions.append({"symbol": symbol, "side": side, "result": "below_exchange_minimum"})
                     continue
@@ -949,8 +1033,13 @@ def run_live_tick() -> dict[str, Any]:
                     continue
                 lot_decimals = int(market.get("lot_decimals") or 8)
                 qty = qty.quantize(Decimal(1).scaleb(-lot_decimals), rounding=ROUND_DOWN)
-                if spread > Decimal(str(MAX_SPREAD_PCT)):
-                    actions.append({"symbol": symbol, "side": side, "result": "sell_blocked_wide_spread"})
+                if not _sell_spread_allowed(spread):
+                    actions.append({
+                        "symbol": symbol, "side": side,
+                        "result": "sell_waiting_for_better_spread",
+                        "spread_pct": format(spread, "f"),
+                        "max_sell_spread_pct": format(MAX_SELL_SPREAD_PCT, "f"),
+                    })
                     continue
                 if _below_exchange_minimum(qty, limit_price, market):
                     actions.append({"symbol": symbol, "side": side, "result": "sell_below_exchange_minimum"})
@@ -963,10 +1052,13 @@ def run_live_tick() -> dict[str, Any]:
             worker["watchlist_cursor"] = next_cursor
             state["worker"] = worker
             revision = save_live_state(state, revision)
-            if get_open_orders():
-                raise LiveWorkerError(
-                    "En öppen Kraken-order upptäcktes precis före orderläggning. Livehandeln stoppas."
-                )
+            current_open_orders = get_open_orders()
+            if _open_order_matches_pair(current_open_orders, pair, symbol):
+                actions.append({
+                    "symbol": symbol, "side": side,
+                    "result": "pair_has_open_order_waiting_reconciliation",
+                })
+                continue
             try:
                 validation = validate_limit_order(
                     pair=pair, side=side, volume=qty, price=limit_price
@@ -1178,9 +1270,95 @@ def run_live_tick() -> dict[str, Any]:
                 "live_enabled": False, "orders_enabled": False,
                 "withdrawals_enabled": False,
             }
+    except KrakenPrivateAPIError as exc:
+        reason = str(exc)[:240]
+        if _is_transient_private_error(exc):
+            try:
+                state = _clear_lease(state)
+                worker = dict(state.get("worker") or {})
+                worker.update({
+                    "status": "retry_wait",
+                    "last_error": reason,
+                    "last_blocker": "transient_kraken_private_api_unavailable",
+                    "last_transient_error_at": datetime.now(timezone.utc).isoformat(),
+                    "last_tick_at": datetime.now(timezone.utc).isoformat(),
+                })
+                state["worker"] = worker
+                revision = save_live_state(state, revision)
+                return {
+                    "ok": False, "status": "retry_wait", "reason": reason,
+                    "revision": revision, "live_enabled": bool(state.get("enabled")),
+                    "orders_enabled": False, "buying_enabled": False,
+                    "selling_enabled": False, "withdrawals_enabled": False,
+                }
+            except LiveStoreError:
+                return {
+                    "ok": False, "status": "journal_unavailable",
+                    "reason": "Livejournalen kunde inte uppdateras; ingen ny order får skickas.",
+                    "live_enabled": False, "orders_enabled": False,
+                    "withdrawals_enabled": False,
+                }
+        try:
+            state = _halt(state, reason)
+            revision = save_live_state(state, revision)
+            return {
+                "ok": False, "status": "emergency_stopped", "reason": reason,
+                "revision": revision, "live_enabled": False,
+                "orders_enabled": False, "withdrawals_enabled": False,
+            }
+        except LiveStoreError:
+            return {
+                "ok": False, "status": "journal_unavailable",
+                "reason": "Livejournalen kunde inte uppdateras; ingen ny order får skickas.",
+                "live_enabled": False, "orders_enabled": False,
+                "withdrawals_enabled": False,
+            }
+    except LiveWorkerError as exc:
+        reason = str(exc)[:240]
+        if reason.startswith("Saknar färsk marknadsdata för innehav:"):
+            try:
+                state = _clear_lease(state)
+                worker = dict(state.get("worker") or {})
+                worker.update({
+                    "status": "retry_wait",
+                    "last_error": reason,
+                    "last_blocker": "held_position_market_data_temporarily_missing",
+                    "last_transient_error_at": datetime.now(timezone.utc).isoformat(),
+                    "last_tick_at": datetime.now(timezone.utc).isoformat(),
+                })
+                state["worker"] = worker
+                revision = save_live_state(state, revision)
+                return {
+                    "ok": False, "status": "retry_wait", "reason": reason,
+                    "revision": revision, "live_enabled": bool(state.get("enabled")),
+                    "orders_enabled": False, "buying_enabled": False,
+                    "selling_enabled": False, "withdrawals_enabled": False,
+                }
+            except LiveStoreError:
+                return {
+                    "ok": False, "status": "journal_unavailable",
+                    "reason": "Livejournalen kunde inte uppdateras; ingen ny order får skickas.",
+                    "live_enabled": False, "orders_enabled": False,
+                    "withdrawals_enabled": False,
+                }
+        try:
+            state = _halt(state, reason)
+            revision = save_live_state(state, revision)
+            return {
+                "ok": False, "status": "emergency_stopped", "reason": reason,
+                "revision": revision, "live_enabled": False,
+                "orders_enabled": False, "withdrawals_enabled": False,
+            }
+        except LiveStoreError:
+            return {
+                "ok": False, "status": "journal_unavailable",
+                "reason": "Livejournalen kunde inte uppdateras; ingen ny order får skickas.",
+                "live_enabled": False, "orders_enabled": False,
+                "withdrawals_enabled": False,
+            }
     except (
-        StrategyDataError, KrakenPublicAPIError, KrakenPrivateAPIError,
-        LiveExecutionError, LiveStoreError, LiveWorkerError, ValueError, KeyError, TypeError
+        StrategyDataError, KrakenPublicAPIError,
+        LiveExecutionError, LiveStoreError, ValueError, KeyError, TypeError
     ) as exc:
         reason = str(exc)[:240]
         try:
