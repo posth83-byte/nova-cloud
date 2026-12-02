@@ -59,7 +59,7 @@ class LiveWorkerResilienceTests(unittest.TestCase):
         quantity = _minimum_aware_buy_quantity(
             Decimal("0.0499999"), Decimal("100"), market,
             lot_decimals=6,
-            spend_budget_sek=Decimal("510"),
+            spend_budget_sek=Decimal("51"),
             eur_sek=Decimal("10"),
             fee_rate=Decimal("0.004"),
             slippage_rate=Decimal("0.0015"),
@@ -71,7 +71,7 @@ class LiveWorkerResilienceTests(unittest.TestCase):
         quantity = _minimum_aware_buy_quantity(
             Decimal("0.0499999"), Decimal("100"), market,
             lot_decimals=6,
-            spend_budget_sek=Decimal("500"),
+            spend_budget_sek=Decimal("50"),
             eur_sek=Decimal("10"),
             fee_rate=Decimal("0.004"),
             slippage_rate=Decimal("0.0015"),
