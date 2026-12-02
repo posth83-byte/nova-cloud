@@ -482,6 +482,11 @@ class TradingApiTests(unittest.TestCase):
         self.assertIsNone(state["worker"]["last_blocker"])
         self.assertTrue(state["worker"]["last_buying_enabled"])
         self.assertTrue(state["worker"]["last_selling_enabled"])
+        self.assertNotIn("last_tick_at", state["worker"])
+        self.assertEqual(
+            state["worker"]["last_tick_before_rearm"],
+            None,
+        )
         save.assert_called_once_with(state, 10)
 
     def test_live_start_does_not_exit_sell_only_when_emergency_stop_is_active(self):
