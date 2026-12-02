@@ -457,6 +457,71 @@ class TradingApiTests(unittest.TestCase):
             guard.call_args.kwargs["allowed_workflows"],
         )
 
+    def test_live_start_exits_sell_only_after_clean_preflight(self):
+        state = {
+            "enabled": True, "emergency_stop": False, "sell_only_mode": True,
+            "worker": {"status": "armed_sell_only", "last_blocker": "sell_only_mode_new_buys_disabled"},
+        }
+        with (
+            patch.object(api, "_manual_control_guard"),
+            patch.dict("os.environ", {"TRADE_LIVE_ENABLED": "true"}),
+            patch.object(api, "load_or_create_live_state", return_value=(state, 10)),
+            patch.object(api, "fetch_eur_sek_rate", return_value={"rate": 11.2}),
+            patch.object(api, "run_read_only_preflight", return_value={
+                "connected": True, "open_orders_clear": True,
+            }),
+            patch.object(api, "save_live_state", return_value=11) as save,
+        ):
+            result = asyncio.run(api.live_start(
+                x_trade_control_token=None, authorization="Bearer oidc"
+            ))
+        self.assertTrue(result["live_enabled"])
+        self.assertFalse(state["sell_only_mode"])
+        self.assertEqual(state["worker"]["status"], "armed")
+        self.assertFalse(state["worker"]["sell_only_mode"])
+        self.assertIsNone(state["worker"]["last_blocker"])
+        self.assertTrue(state["worker"]["last_buying_enabled"])
+        self.assertTrue(state["worker"]["last_selling_enabled"])
+        save.assert_called_once_with(state, 10)
+
+    def test_live_start_does_not_exit_sell_only_when_emergency_stop_is_active(self):
+        state = {
+            "enabled": True, "emergency_stop": True, "sell_only_mode": True,
+            "worker": {"status": "armed_sell_only"},
+        }
+        with (
+            patch.object(api, "_manual_control_guard"),
+            patch.dict("os.environ", {"TRADE_LIVE_ENABLED": "true"}),
+            patch.object(api, "load_or_create_live_state", return_value=(state, 10)),
+            patch.object(api, "save_live_state") as save,
+        ):
+            with self.assertRaises(HTTPException) as raised:
+                asyncio.run(api.live_start(x_trade_control_token="secret"))
+        self.assertEqual(raised.exception.status_code, 409)
+        self.assertTrue(state["sell_only_mode"])
+        save.assert_not_called()
+
+    def test_live_start_keeps_sell_only_when_kraken_preflight_is_not_clear(self):
+        state = {
+            "enabled": True, "emergency_stop": False, "sell_only_mode": True,
+            "worker": {"status": "armed_sell_only"},
+        }
+        with (
+            patch.object(api, "_manual_control_guard"),
+            patch.dict("os.environ", {"TRADE_LIVE_ENABLED": "true"}),
+            patch.object(api, "load_or_create_live_state", return_value=(state, 10)),
+            patch.object(api, "fetch_eur_sek_rate", return_value={"rate": 11.2}),
+            patch.object(api, "run_read_only_preflight", return_value={
+                "connected": True, "open_orders_clear": False,
+            }),
+            patch.object(api, "save_live_state") as save,
+        ):
+            with self.assertRaises(HTTPException) as raised:
+                asyncio.run(api.live_start(x_trade_control_token="secret"))
+        self.assertEqual(raised.exception.status_code, 409)
+        self.assertTrue(state["sell_only_mode"])
+        save.assert_not_called()
+
     def test_live_start_requires_clean_kraken_preflight(self):
         state = {"enabled": False, "emergency_stop": False, "worker": {}}
         with (

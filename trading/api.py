@@ -738,8 +738,7 @@ async def live_start(
                 status_code=409,
                 detail="Nödstoppet är aktivt och måste granskas separat.",
             )
-        if state.get("sell_only_mode"):
-            raise HTTPException(status_code=409, detail="Säljläge är aktivt. Köp kan inte återaktiveras via vanlig live-start.")
+        was_sell_only = bool(state.get("sell_only_mode"))
         fx = fetch_eur_sek_rate()
         preflight = run_read_only_preflight(Decimal(str(fx["rate"])))
         if not preflight.get("connected") or not preflight.get("open_orders_clear"):
@@ -747,13 +746,22 @@ async def live_start(
                 status_code=409,
                 detail="Kraken-kontot klarade inte livehandelns säkerhetskontroll.",
             )
+        # A full arm is the explicit, OIDC-guarded transition out of sell-only.
+        # Keep the emergency-stop and fresh Kraken preflight checks above intact.
         state["enabled"] = True
-        state["worker"] = {
-            **dict(state.get("worker") or {}),
+        state["sell_only_mode"] = False
+        worker = dict(state.get("worker") or {})
+        worker.update({
             "status": "armed",
             "last_error": None,
             "armed_at": datetime.now(timezone.utc).isoformat(),
-        }
+            "sell_only_mode": False,
+            "last_selling_enabled": True,
+            "last_buying_enabled": True,
+        })
+        if was_sell_only:
+            worker["last_blocker"] = None
+        state["worker"] = worker
         next_revision = save_live_state(state, revision)
     except HTTPException:
         raise
