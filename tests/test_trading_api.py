@@ -460,7 +460,11 @@ class TradingApiTests(unittest.TestCase):
     def test_live_start_exits_sell_only_after_clean_preflight(self):
         state = {
             "enabled": True, "emergency_stop": False, "sell_only_mode": True,
-            "worker": {"status": "armed_sell_only", "last_blocker": "sell_only_mode_new_buys_disabled"},
+            "worker": {
+                "status": "armed_sell_only",
+                "last_blocker": "sell_only_mode_new_buys_disabled",
+                "last_tick_at": "2026-12-02T04:39:09+00:00",
+            },
         }
         with (
             patch.object(api, "_manual_control_guard"),
@@ -482,6 +486,11 @@ class TradingApiTests(unittest.TestCase):
         self.assertIsNone(state["worker"]["last_blocker"])
         self.assertTrue(state["worker"]["last_buying_enabled"])
         self.assertTrue(state["worker"]["last_selling_enabled"])
+        self.assertNotIn("last_tick_at", state["worker"])
+        self.assertEqual(
+            state["worker"]["last_tick_before_rearm"],
+            "2026-12-02T04:39:09+00:00",
+        )
         save.assert_called_once_with(state, 10)
 
     def test_live_start_does_not_exit_sell_only_when_emergency_stop_is_active(self):

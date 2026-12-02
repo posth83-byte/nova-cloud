@@ -761,6 +761,12 @@ async def live_start(
         })
         if was_sell_only:
             worker["last_blocker"] = None
+            # The last tick may have run immediately before this mode transition
+            # while buys were still blocked. Preserve its timestamp for audit,
+            # but let the first post-rearm scheduler tick evaluate the new mode.
+            previous_tick = worker.pop("last_tick_at", None)
+            if previous_tick:
+                worker["last_tick_before_rearm"] = previous_tick
         state["worker"] = worker
         next_revision = save_live_state(state, revision)
     except HTTPException:
