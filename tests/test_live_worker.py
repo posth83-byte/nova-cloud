@@ -562,7 +562,7 @@ class LiveWorkerTests(unittest.TestCase):
             patch.object(live_worker, "build_news_radar", return_value={"headlines": [], "status": "no_fresh_matched_headlines", "headline_count": 0, "feeds": []}),
             patch.object(live_worker, "fetch_ohlc_candles", return_value={"candles": candles}),
             patch.object(live_worker, "_cross_signal", return_value=(False, True)),
-            patch.object(live_worker, "_momentum_exit_signal", return_value=False),
+            patch.object(live_worker, "_momentum_exit_signal", return_value=True),
             patch.object(live_worker, "rank_opportunities", return_value={"candidates": []}),
             patch.object(live_worker, "_select_watchlist", return_value=({"ALGO/EUR"}, 0)),
             patch.object(live_worker, "list_unapplied_order_intents", return_value=[]),
