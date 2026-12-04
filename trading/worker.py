@@ -20,6 +20,10 @@ from trading.paper_store import load_or_create, save_state
 from trading.paper_engine import create_initial_state
 from trading.strategy import StrategyDataError, fetch_eur_sek_rate
 from trading.opportunity_radar import rank_opportunities
+from trading.intraday_intelligence import (
+    should_exit_on_confirmed_risk,
+    should_take_profit_exit,
+)
 
 
 MAX_WATCHLIST = 40
@@ -399,14 +403,41 @@ def run_paper_tick() -> dict[str, Any]:
             )
             position = state.get("positions", {}).get(symbol)
 
-            if position and (cross_down or _momentum_exit_signal(candles, after_timestamp=last_processed)):
-                quantity = str(position["quantity"])
-                state = apply_paper_trade(
-                    state, symbol=symbol, side="sell", quantity=quantity,
-                    price_sek=Decimal(str(market["bid"])) * Decimal(str(rate)),
-                    timestamp=now, marks_sek=marks,
+            if position:
+                momentum_confirmed = _momentum_exit_signal(
+                    candles, after_timestamp=last_processed
                 )
-                actions.append({"symbol": symbol, "side": "paper_sell", "candle": candle_time})
+                exit_position = {
+                    **position,
+                    "cost_basis_sek": position.get("cost_basis"),
+                }
+                take_profit = should_take_profit_exit(
+                    exit_position,
+                    bid_eur=float(market["bid"]),
+                    eur_sek=rate,
+                    fee_rate=float(risk["fee_rate"]),
+                    now=now,
+                )
+                risk_exit = should_exit_on_confirmed_risk(
+                    exit_position,
+                    bid_eur=float(market["bid"]),
+                    eur_sek=rate,
+                    fee_rate=float(risk["fee_rate"]),
+                    momentum_confirmed=momentum_confirmed,
+                )
+                if take_profit or risk_exit:
+                    quantity = str(position["quantity"])
+                    state = apply_paper_trade(
+                        state, symbol=symbol, side="sell", quantity=quantity,
+                        price_sek=Decimal(str(market["bid"])) * Decimal(str(rate)),
+                        timestamp=now, marks_sek=marks,
+                    )
+                    actions.append({
+                        "symbol": symbol,
+                        "side": "paper_sell",
+                        "reason": "net_profit_target" if take_profit else "confirmed_deep_loss",
+                        "candle": candle_time,
+                    })
             elif not position and (
                 cross_up or _momentum_entry_signal(candles, after_timestamp=last_processed)
             ):
