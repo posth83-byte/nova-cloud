@@ -116,6 +116,26 @@ def _below_exchange_minimum(quantity: Decimal, limit_price: Decimal, market: dic
     min_cost = _d(market.get("min_cost_quote") or 0)
     return quantity <= ZERO or quantity < min_qty or quantity * limit_price < min_cost
 
+def _sell_minimum_blocker(
+    quantity: Decimal, limit_price: Decimal, market: dict[str, Any]
+) -> dict[str, str]:
+    """Describe, without altering, why a residual cannot meet Kraken's sell minimum."""
+    min_qty = _d(market.get("min_order_qty") or 0)
+    min_cost = _d(market.get("min_cost_quote") or 0)
+    order_value = quantity * limit_price
+    reasons = []
+    if quantity <= ZERO or quantity < min_qty:
+        reasons.append("min_order_qty")
+    if order_value < min_cost:
+        reasons.append("min_cost_quote")
+    return {
+        "quantity": format(quantity, "f"),
+        "estimated_value_eur": format(order_value, "f"),
+        "minimum_quantity": format(min_qty, "f"),
+        "minimum_value_eur": format(min_cost, "f"),
+        "reason": "+".join(reasons) or "unknown_exchange_minimum",
+    }
+
 
 def _minimum_aware_buy_quantity(
     raw_quantity: Decimal,
@@ -1059,7 +1079,29 @@ def run_live_tick() -> dict[str, Any]:
                     })
                     continue
                 if _below_exchange_minimum(qty, limit_price, market):
-                    actions.append({"symbol": symbol, "side": side, "result": "sell_below_exchange_minimum"})
+                    blocker = _sell_minimum_blocker(qty, limit_price, market)
+                    residuals = [
+                        row for row in list(worker.get("untradeable_residuals") or [])
+                        if str(row.get("symbol") or "") != str(symbol)
+                    ]
+                    residuals.append({
+                        "symbol": str(symbol),
+                        "base_asset": str(position.get("base_asset") or ""),
+                        "status": "locked_residual",
+                        "reason_code": "sell_below_exchange_minimum",
+                        "reason": blocker["reason"],
+                        "quantity": blocker["quantity"],
+                        "estimated_value_eur": blocker["estimated_value_eur"],
+                        "minimum_quantity": blocker["minimum_quantity"],
+                        "minimum_value_eur": blocker["minimum_value_eur"],
+                        "detected_at": now.isoformat(),
+                    })
+                    worker["untradeable_residuals"] = residuals[-50:]
+                    actions.append({
+                        "symbol": symbol, "side": side,
+                        "result": "sell_below_exchange_minimum",
+                        **blocker,
+                    })
                     continue
 
             # Persist the candle cursor before placing any order. If the

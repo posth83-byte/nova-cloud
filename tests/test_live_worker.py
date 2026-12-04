@@ -48,6 +48,15 @@ class LiveWorkerTests(unittest.TestCase):
         self.assertTrue(live_worker._below_exchange_minimum(Decimal("1"), Decimal("1"), market))
         self.assertFalse(live_worker._below_exchange_minimum(Decimal("1"), Decimal("3"), market))
 
+    def test_sell_minimum_blocker_explains_locked_residual_without_changing_quantity(self):
+        market = {"min_order_qty": "0.01", "min_cost_quote": "0.2"}
+        blocker = live_worker._sell_minimum_blocker(
+            Decimal("0.005"), Decimal("100"), market
+        )
+        self.assertEqual(blocker["quantity"], "0.005")
+        self.assertEqual(blocker["minimum_quantity"], "0.01")
+        self.assertEqual(blocker["reason"], "min_order_qty")
+
     def test_kraken_region_restriction_parser_only_accepts_explicit_asset_error(self):
         self.assertEqual(
             live_worker._restricted_asset_from_kraken_error(

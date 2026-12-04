@@ -440,7 +440,21 @@ async def live_dashboard(request: Request, x_trade_dashboard_token: str | None =
         balances = get_account_balances()
         valuation = value_account_balances(balances, float(rate))
         asset_by_code = {row["asset"]: row for row in valuation["assets"]}
+        dashboard_warnings = []
+        try:
+            markets = scan_markets(quote="EUR", limit=100).get("markets", [])
+        except Exception as exc:
+            markets = []
+            dashboard_warnings.append("Marknadsradarn tillfälligt otillgänglig: " + type(exc).__name__)
+        market_by_symbol = {
+            str(row.get("symbol") or "").upper(): row for row in markets
+        }
+        recorded_residuals = {
+            str(row.get("symbol") or "").upper(): row
+            for row in list((state.get("worker") or {}).get("untradeable_residuals") or [])
+        }
         positions = []
+        locked_residuals = []
         for symbol, position in dict(state.get("positions") or {}).items():
             base_asset = str(position.get("base_asset") or "").upper()
             market = asset_by_code.get(base_asset)
@@ -448,8 +462,18 @@ async def live_dashboard(request: Request, x_trade_dashboard_token: str | None =
             cost_per_unit = Decimal(str(position.get("cost_basis_sek") or "0"))
             price_eur = Decimal(str(market["price_eur"])) if market else None
             market_value = (quantity * price_eur * rate) if price_eur is not None else None
+            market_value_eur = (quantity * price_eur) if price_eur is not None else None
             cost_value = quantity * cost_per_unit
-            positions.append({
+            market_rules = market_by_symbol.get(str(symbol).upper()) or {}
+            min_qty = Decimal(str(market_rules.get("min_order_qty") or "0"))
+            min_cost = Decimal(str(market_rules.get("min_cost_quote") or "0"))
+            recorded_residual = recorded_residuals.get(str(symbol).upper())
+            below_exchange_minimum = bool(
+                recorded_residual
+                or (min_qty > 0 and quantity < min_qty)
+                or (min_cost > 0 and market_value_eur is not None and market_value_eur < min_cost)
+            )
+            position_row = {
                 "symbol": symbol,
                 "base_asset": base_asset,
                 "quantity": str(quantity),
@@ -468,17 +492,29 @@ async def live_dashboard(request: Request, x_trade_dashboard_token: str | None =
                     "estimated_basis" if position.get("basis_estimated", False)
                     else "priced" if market_value is not None else "price_unavailable"
                 ),
-            })
+                "sellability_status": (
+                    "locked_residual_below_kraken_minimum"
+                    if below_exchange_minimum else "not_currently_blocked"
+                ),
+            }
+            if below_exchange_minimum:
+                locked_residuals.append({
+                    **position_row,
+                    "status": "locked_residual",
+                    "reason": (
+                        recorded_residual.get("reason")
+                        if recorded_residual else
+                        "under_kraken_minimum_quantity_or_order_value"
+                    ),
+                    "minimum_quantity": str(min_qty) if min_qty > 0 else None,
+                    "minimum_value_eur": str(min_cost) if min_cost > 0 else None,
+                })
+            else:
+                positions.append(position_row)
         eur_balance = Decimal(str(account["eur_balance"]))
         available_eur_sek = (eur_balance * rate).quantize(Decimal("0.01"))
         # Account balance and valuation above are the dashboard's critical path.
         # Optional market/news/history panels must never hide a valid Kraken total.
-        dashboard_warnings = []
-        try:
-            markets = scan_markets(quote="EUR", limit=100).get("markets", [])
-        except Exception as exc:
-            markets = []
-            dashboard_warnings.append("Marknadsradarn tillfälligt otillgänglig: " + type(exc).__name__)
         minimum_order_eur = _minimum_market_order_eur(markets)
         can_afford_minimum_order = (
             minimum_order_eur is not None and eur_balance >= minimum_order_eur
@@ -568,6 +604,8 @@ async def live_dashboard(request: Request, x_trade_dashboard_token: str | None =
                 "cash_ledger_sek": state.get("cash_sek"),
                 "positions": positions,
                 "position_count": len(positions),
+                "locked_residuals": locked_residuals,
+                "locked_residual_count": len(locked_residuals),
                 "realized_pnl_sek": state.get("realized_pnl_sek"),
                 "day_start_equity_sek": state.get("day_start_equity_sek"),
                 "trades": list(state.get("trades") or [])[-30:][::-1],
