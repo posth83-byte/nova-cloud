@@ -562,7 +562,7 @@ def _run_monitor_only_tick(
                     eur_sek=float(rate),
                     fee_rate=float((state.get("risk") or {}).get("fee_rate") or 0.004),
                     momentum_confirmed=momentum_exit,
-                    max_loss_pct=0.03,
+                    max_loss_pct=0.10,
                     sell_price_buffer_pct=float(SELL_IOC_PRICE_BUFFER),
                 )
             if take_profit or risk_exit:
@@ -1003,7 +1003,7 @@ def run_live_tick() -> dict[str, Any]:
                 eur_sek=float(rate),
                 fee_rate=float(risk.get("fee_rate") or 0.004),
                 momentum_confirmed=momentum_exit,
-                max_loss_pct=0.03,
+                max_loss_pct=0.10,
                 sell_price_buffer_pct=float(SELL_IOC_PRICE_BUFFER),
             )
             side = (
