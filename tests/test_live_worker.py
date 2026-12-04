@@ -47,6 +47,49 @@ class LiveWorkerTests(unittest.TestCase):
         self.assertEqual(removed, [])
         self.assertIn("ETH/EUR", reconciled)
 
+    def test_live_entry_requires_extra_hourly_cost_edge(self):
+        weak = [{"close": 100.0 + i * 0.15} for i in range(13)]
+        strong = [{"close": 100.0 + i * 0.25} for i in range(13)]
+        self.assertFalse(live_worker._live_entry_has_cost_edge(weak))
+        self.assertTrue(live_worker._live_entry_has_cost_edge(strong))
+        self.assertFalse(live_worker._live_entry_has_cost_edge(strong[:12]))
+
+    def test_loss_reentry_cooldown_blocks_only_until_expiry(self):
+        from datetime import datetime, timezone, timedelta
+        state = {"symbol_loss_cooldowns": {
+            "INJ/EUR": "2026-12-04T13:00:00+00:00"
+        }}
+        now = datetime(2026, 12, 4, 12, 30, tzinfo=timezone.utc)
+        self.assertTrue(live_worker._loss_reentry_cooldown_active(state, "INJ/EUR", now))
+        self.assertFalse(live_worker._loss_reentry_cooldown_active(
+            state, "INJ/EUR", now + timedelta(minutes=31)
+        ))
+        self.assertFalse(live_worker._loss_reentry_cooldown_active(state, "ETH/EUR", now))
+
+    def test_verified_loss_sale_sets_one_hour_symbol_cooldown(self):
+        self.state["cash_sek"] = "100.00"
+        self.state["positions"] = {
+            "INJ/EUR": {
+                "quantity": "2", "cost_basis_sek": "60",
+                "base_asset": "INJ",
+            }
+        }
+        intent = {
+            "client_order_id": "d" * 32,
+            "pair_symbol": "INJ/EUR",
+            "side": "sell",
+            "updated_at": "2026-12-04T12:00:00+00:00",
+            "exchange_result": {
+                "vol_exec": "2", "cost": "10", "fee": "0.04",
+            },
+        }
+        updated = live_worker._apply_intent_fill(self.state, intent, Decimal("11"))
+        self.assertEqual(
+            updated["symbol_loss_cooldowns"]["INJ/EUR"],
+            "2026-12-04T13:00:00+00:00",
+        )
+        self.assertLess(Decimal(updated["realized_pnl_sek"]), Decimal("0"))
+
     def test_sell_only_mode_is_explicit_and_disables_buying(self):
         state = dict(self.state)
         state["sell_only_mode"] = True
@@ -410,6 +453,7 @@ class LiveWorkerTests(unittest.TestCase):
             patch.object(live_worker, "fetch_ohlc_candles", return_value={"candles": candles}),
             patch.object(live_worker, "_cross_signal", return_value=(False, False)) as cross_signal,
             patch.object(live_worker, "_momentum_entry_signal", return_value=True) as momentum_signal,
+            patch.object(live_worker, "_live_entry_has_cost_edge", return_value=True),
             patch.object(live_worker, "_select_watchlist", return_value=({"LINK/EUR"}, 0)),
             patch.object(live_worker, "list_unapplied_order_intents", return_value=[]),
             patch.object(live_worker, "get_open_orders", return_value={}) as open_orders,
@@ -541,7 +585,7 @@ class LiveWorkerTests(unittest.TestCase):
         state["positions"] = {
             "ALGO/EUR": {
                 "quantity": "254.25583355",
-                "cost_basis_sek": "0.8392303629",
+                "cost_basis_sek": "0.94",
                 "base_asset": "ALGO",
             }
         }
