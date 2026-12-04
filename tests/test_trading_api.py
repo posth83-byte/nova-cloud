@@ -109,7 +109,7 @@ class TradingApiTests(unittest.TestCase):
         residual = result["trade_ai"]["locked_residuals"][0]
         self.assertEqual(residual["symbol"], "ETH/EUR")
         self.assertEqual(residual["status"], "locked_residual")
-        self.assertEqual(residual["quantity"], "2.4E-7" if False else "2.4E-7")
+        self.assertEqual(Decimal(residual["quantity"]), Decimal("0.00000024"))
 
     def test_status_is_read_only_paper_mode(self):
         result = asyncio.run(api.trading_status())
