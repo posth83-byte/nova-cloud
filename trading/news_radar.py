@@ -149,12 +149,30 @@ def build_news_radar(*, limit: int = 20) -> dict[str, Any]:
         if not matched:
             continue
         sentiment = "positive" if len(positive_hits) > len(negative_hits) else "negative" if len(negative_hits) > len(positive_hits) else "mixed_or_unclear"
-        freshness = max(0.0, 1.0 - ((age_hours or 0) / 72.0))
-        strength = min(100, round(35 + 18 * abs(len(positive_hits) - len(negative_hits)) + 12 * min(len(matched), 3) + 15 * freshness))
+        # Missing publication time must never be treated as brand-new news.
+        # Undated items remain visible, but receive lower freshness and confidence.
+        freshness = (
+            max(0.0, 1.0 - (age_hours / 72.0))
+            if age_hours is not None else 0.25
+        )
+        directional_hits = len(positive_hits) + len(negative_hits)
+        sentiment_confidence = (
+            abs(len(positive_hits) - len(negative_hits)) / directional_hits
+            if directional_hits else 0.0
+        )
+        time_confidence = 1.0 if age_hours is not None else 0.35
+        confidence = round(min(1.0, sentiment_confidence * time_confidence), 3)
+        strength = min(100, round(
+            30 + 18 * abs(len(positive_hits) - len(negative_hits))
+            + 10 * min(len(matched), 3) + 20 * freshness
+            + 12 * confidence
+        ))
         ranked.append({
             **item, "symbols": matched, "sentiment": sentiment,
             "positive_terms": positive_hits[:5], "negative_terms": negative_hits[:5],
             "age_hours": round(age_hours, 1) if age_hours is not None else None,
+            "freshness_score": round(freshness, 3),
+            "sentiment_confidence": confidence,
             "relevance_score": strength,
             "interpretation": "Possible positive catalyst; verify price/volume confirmation." if sentiment == "positive" else "Potential risk headline; review held exposure." if sentiment == "negative" else "No clear directional signal from headline alone.",
         })
@@ -165,7 +183,7 @@ def build_news_radar(*, limit: int = 20) -> dict[str, Any]:
         "generated_at": now.isoformat(), "lookback_hours": 72,
         "feeds": feed_status, "headline_count": len(ranked),
         "status": "available" if ranked else "no_fresh_matched_headlines",
-        "method": "Free public RSS; headline keyword sentiment and ticker/entity matching. Not a price forecast.",
-        "limitations": ["Headline sentiment can be wrong or incomplete.", "Ticker matches can be ambiguous.", "News may already be priced in.", "News never overrides execution or risk controls."],
+        "method": "Free public RSS; ticker/entity matching, 72-hour freshness weighting, and explicit sentiment/time confidence. Not a price forecast.",
+        "limitations": ["Headline sentiment can be wrong or incomplete.", "Ticker matches can be ambiguous.", "Undated headlines receive a low freshness/confidence score.", "News may already be priced in.", "News never overrides execution or risk controls."],
         "headlines": ranked[:max(1, min(limit, 50))],
     }
