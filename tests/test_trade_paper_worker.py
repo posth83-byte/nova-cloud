@@ -69,12 +69,13 @@ class PaperWorkerTests(unittest.TestCase):
 
 
     def test_momentum_entry_requires_confirmed_trend_and_fresh_candle(self):
+        returns = [-0.25, 0.32, 0.32] * 13 + [-0.25, 0.32]
+        closes = [100.0]
+        for change in returns:
+            closes.append(closes[-1] * (1.0 + change / 100.0))
         candles = [
-            {
-                "timestamp": 1_800_000_000 + i * 3600,
-                "close": 10.0 + i * 0.02 + (0.10 if i % 2 == 0 else -0.10),
-            }
-            for i in range(45)
+            {"timestamp": 1_800_000_000 + i * 3600, "close": close}
+            for i, close in enumerate(closes)
         ]
         self.assertTrue(worker._momentum_entry_signal(candles, after_timestamp=0))
         self.assertFalse(worker._momentum_entry_signal(

@@ -181,7 +181,11 @@ def apply_paper_trade(
         if total_cost + old_cost > equity_before * money(risk["max_position_pct"]):
             raise PaperTradingError("Köpet skulle överskrida maxexponeringen i marknaden.")
         avg_cost = (old_cost + total_cost) / new_qty
-        positions[symbol] = {"quantity": str(new_qty), "cost_basis": str(avg_cost)}
+        positions[symbol] = {
+            "quantity": str(new_qty),
+            "cost_basis": str(avg_cost),
+            "opened_at": existing.get("opened_at") or now.astimezone(timezone.utc).isoformat(),
+        }
         cash -= total_cost
     else:
         existing = positions.get(symbol)
@@ -194,7 +198,11 @@ def apply_paper_trade(
         if remaining == ZERO:
             del positions[symbol]
         else:
-            positions[symbol] = {"quantity": str(remaining), "cost_basis": str(avg_cost)}
+            positions[symbol] = {
+                "quantity": str(remaining),
+                "cost_basis": str(avg_cost),
+                "opened_at": existing.get("opened_at") or now.astimezone(timezone.utc).isoformat(),
+            }
         cash += net_proceeds
 
     updated["cash"] = str(q2(cash))

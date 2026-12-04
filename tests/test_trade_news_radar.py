@@ -48,3 +48,20 @@ def test_news_radar_returns_safe_empty_result_when_feeds_fail():
     assert result["status"] == "no_fresh_matched_headlines"
     assert result["headlines"] == []
     assert result["orders_enabled"] is False
+
+
+
+def test_undated_headline_is_not_scored_as_fresh():
+    xml = b"""<rss><channel><item>
+      <title>Bitcoin BTC approved major ETF partnership</title>
+      <description>Positive adoption catalyst.</description>
+      <link>https://example.test/bitcoin</link>
+    </item></channel></rss>"""
+
+    with patch.object(news_radar.urllib.request, "urlopen", side_effect=lambda *_a, **_k: FakeResponse(xml)):
+        result = news_radar.build_news_radar()
+
+    headline = result["headlines"][0]
+    assert headline["age_hours"] is None
+    assert headline["freshness_score"] == 0.25
+    assert headline["sentiment_confidence"] < 1.0

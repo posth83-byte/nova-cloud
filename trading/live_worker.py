@@ -19,7 +19,7 @@ from trading.opportunity_radar import rank_opportunities
 from trading.news_radar import build_news_radar
 from trading.intraday_intelligence import (
     build_news_symbol_map, news_priority_adjustment, has_fresh_negative_news,
-    should_take_profit_exit,
+    should_take_profit_exit, should_exit_on_confirmed_risk,
 )
 from trading.worker import (
     _cross_signal, _momentum_entry_signal, _momentum_exit_signal,
@@ -451,6 +451,7 @@ def _run_monitor_only_tick(
             _, cross_down = _cross_signal(candles, after_timestamp=cursor)
             momentum_exit = _momentum_exit_signal(candles, after_timestamp=cursor)
             take_profit = False
+            risk_exit = False
             if rate is not None:
                 take_profit = should_take_profit_exit(
                     position,
@@ -463,12 +464,20 @@ def _run_monitor_only_tick(
                     min_profit_pct=0.004,
                     sell_price_buffer_pct=float(SELL_IOC_PRICE_BUFFER),
                 )
-            if cross_down or momentum_exit or take_profit:
+                risk_exit = should_exit_on_confirmed_risk(
+                    position,
+                    bid_eur=float(market.get("bid") or 0),
+                    eur_sek=float(rate),
+                    fee_rate=float((state.get("risk") or {}).get("fee_rate") or 0.004),
+                    momentum_confirmed=momentum_exit,
+                    max_loss_pct=0.03,
+                    sell_price_buffer_pct=float(SELL_IOC_PRICE_BUFFER),
+                )
+            if take_profit or risk_exit:
                 reasons = [
                     name for name, active in (
-                        ("trend_cross_down", cross_down),
-                        ("momentum_exit", momentum_exit),
                         ("net_profit_target", take_profit),
+                        ("confirmed_deep_loss", risk_exit),
                     ) if active
                 ]
                 sell_signals.append({
@@ -885,12 +894,20 @@ def run_live_tick() -> dict[str, Any]:
                 min_profit_pct=0.004,
                 sell_price_buffer_pct=float(SELL_IOC_PRICE_BUFFER),
             )
+            momentum_exit = _momentum_exit_signal(
+                candles, after_timestamp=last_processed
+            )
+            risk_exit = bool(position) and should_exit_on_confirmed_risk(
+                position,
+                bid_eur=float(market.get("bid") or 0),
+                eur_sek=float(rate),
+                fee_rate=float(risk.get("fee_rate") or 0.004),
+                momentum_confirmed=momentum_exit,
+                max_loss_pct=0.03,
+                sell_price_buffer_pct=float(SELL_IOC_PRICE_BUFFER),
+            )
             side = (
-                "sell" if position and (
-                    cross_down
-                    or _momentum_exit_signal(candles, after_timestamp=last_processed)
-                    or take_profit_exit
-                )
+                "sell" if position and (take_profit_exit or risk_exit)
                 else "buy" if not position and _momentum_entry_signal(
                     candles, after_timestamp=last_processed
                 )
@@ -1134,7 +1151,7 @@ def run_live_tick() -> dict[str, Any]:
                 **({
                     "reason": "15m_net_profit_target"
                     if side == "sell" and take_profit_exit
-                    else "trend_or_momentum_exit"
+                    else "confirmed_deep_loss_exit"
                 } if side == "sell" else {}),
             })
             order_sent = True

@@ -98,3 +98,30 @@ def test_15_minute_exit_does_not_force_a_loss_or_sell_too_early():
     assert not should_take_profit_exit(
         position, bid_eur=0.9, eur_sek=11.0, fee_rate=0.004, now=now
     )
+
+
+def test_loss_exit_requires_material_net_drawdown_and_confirmed_momentum():
+    from datetime import datetime, timezone
+    from trading.intraday_intelligence import should_exit_on_confirmed_risk
+
+    position = {"quantity": "10", "cost_basis_sek": "100"}
+    common = {
+        "bid_eur": 9.0,
+        "eur_sek": 11.0,
+        "fee_rate": 0.004,
+        "max_loss_pct": 0.03,
+    }
+    # Routine bearish momentum is not enough when net loss is below the threshold.
+    assert not should_exit_on_confirmed_risk(
+        position, momentum_confirmed=True, **common
+    )
+    # A deep net loss is still not sold on a single weak crossover.
+    assert not should_exit_on_confirmed_risk(
+        position, momentum_confirmed=False,
+        bid_eur=8.5, eur_sek=11.0, fee_rate=0.004, max_loss_pct=0.03,
+    )
+    # Deep loss plus confirmed bearish momentum permits a risk exit.
+    assert should_exit_on_confirmed_risk(
+        position, momentum_confirmed=True,
+        bid_eur=8.5, eur_sek=11.0, fee_rate=0.004, max_loss_pct=0.03,
+    )

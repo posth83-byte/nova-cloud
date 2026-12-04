@@ -181,11 +181,8 @@ class LiveWorkerTests(unittest.TestCase):
         self.assertEqual(result["status"], "monitor_only_emergency_stopped")
         self.assertTrue(result["monitor_only"])
         self.assertEqual(state["worker"]["last_monitor_positions_scanned"], 1)
-        self.assertEqual(len(state["worker"]["last_monitor_sell_signals"]), 1)
-        self.assertEqual(
-            state["worker"]["last_monitor_sell_signals"][0]["execution"],
-            "blocked_by_emergency_stop",
-        )
+        # A weak crossover alone is not a liquidation signal.
+        self.assertEqual(state["worker"]["last_monitor_sell_signals"], [])
         self.assertFalse(state["enabled"])
         self.assertTrue(state["emergency_stop"])
         self.assertFalse(result["orders_enabled"])
@@ -426,7 +423,7 @@ class LiveWorkerTests(unittest.TestCase):
         self.assertNotIn("daily_loss_review", result)
         self.assertEqual(result["trading_mode"], "live_spot")
 
-    def test_existing_position_is_scanned_for_sell_when_eur_is_below_buy_minimum(self):
+    def test_small_loss_and_cross_down_do_not_force_position_sale(self):
         state = dict(self.state)
         state["cash_sek"] = "1.16"
         state["peak_equity_sek"] = "250.00"
@@ -495,11 +492,9 @@ class LiveWorkerTests(unittest.TestCase):
             result = live_worker.run_live_tick()
         self.assertTrue(result["ok"], result)
         self.assertEqual(result["status"], "running")
-        execute.assert_called_once()
-        self.assertEqual(execute.call_args.kwargs["side"], "sell")
-        self.assertEqual(execute.call_args.kwargs["pair"], "ALGOEUR")
-        self.assertEqual(state["positions"], {})
-        self.assertEqual(state["cash_sek"], "209.00")
+        execute.assert_not_called()
+        self.assertIn("ALGO/EUR", state["positions"])
+        self.assertEqual(state["cash_sek"], "1.14")
         self.assertEqual(result["budget_available_eur"], "0.1037")
         self.assertFalse(state["emergency_stop"])
         self.assertTrue(state["enabled"])
@@ -567,7 +562,7 @@ class LiveWorkerTests(unittest.TestCase):
             patch.object(live_worker, "build_news_radar", return_value={"headlines": [], "status": "no_fresh_matched_headlines", "headline_count": 0, "feeds": []}),
             patch.object(live_worker, "fetch_ohlc_candles", return_value={"candles": candles}),
             patch.object(live_worker, "_cross_signal", return_value=(False, True)),
-            patch.object(live_worker, "_momentum_exit_signal", return_value=False),
+            patch.object(live_worker, "_momentum_exit_signal", return_value=True),
             patch.object(live_worker, "rank_opportunities", return_value={"candidates": []}),
             patch.object(live_worker, "_select_watchlist", return_value=({"ALGO/EUR"}, 0)),
             patch.object(live_worker, "list_unapplied_order_intents", return_value=[]),
