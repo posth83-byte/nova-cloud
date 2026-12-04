@@ -3033,23 +3033,25 @@ function renderTradeDashboard(data){
  $("tradeTotalValueSek").textContent=hasTotalData?tradeSek(totalSek)+" totalt kontovärde":"Kontosaldot kunde inte verifieras";
  $("tradeAvailable").textContent=tradeNumber(account.available_eur,4)+" EUR";
  $("tradeAvailableEur").textContent=tradeSek(account.available_eur_sek)+" tillgängligt för köp";
+ const lockedResiduals=Array.isArray(team.locked_residuals)?team.locked_residuals:[];
  const investedSek=positions.reduce((sum,p)=>sum+(Number(p.market_value_sek)||0),0);
  const investedEur=positions.reduce((sum,p)=>sum+(p.price_eur===null||p.price_eur===undefined?0:(Number(p.quantity)||0)*(Number(p.price_eur)||0)),0);
  $("tradeInvested").textContent=tradeNumber(investedEur,2)+" EUR";
- $("tradePositionCount").textContent=positions.length+" bekräftade innehav · "+tradeSek(investedSek)+" i SEK";
- const unrealizedComplete=positions.every(p=>p.unrealized_pnl_sek!==null);
- const unrealizedSek=unrealizedComplete?positions.reduce((sum,p)=>sum+(Number(p.unrealized_pnl_sek)||0),0):null;
- const totalPnlSek=unrealizedSek===null?null:(Number(team.realized_pnl_sek)||0)+unrealizedSek;
- const totalPnlEur=totalPnlSek===null?null:totalPnlSek/fxRate;
- $("tradeDailyPnl").textContent=totalPnlEur===null?"—":(totalPnlEur>=0?"+":"")+tradeNumber(totalPnlEur,2)+" EUR";
- $("tradeDailyPnl").style.color=totalPnlEur===null?"":totalPnlEur>=0?"#85e6ba":"#ff9b9b";
+ $("tradePositionCount").textContent=positions.length+" aktiva innehav · "+lockedResiduals.length+" låsta restinnehav · "+tradeSek(investedSek)+" investerat";
+ const unrealizedComplete=positions.every(p=>p.unrealized_pnl_sek!==null&&p.unrealized_pnl_sek!==undefined);
+ const unrealizedSek=positions.reduce((sum,p)=>sum+(p.unrealized_pnl_sek===null||p.unrealized_pnl_sek===undefined?0:(Number(p.unrealized_pnl_sek)||0)),0);
  const realizedSek=Number(team.realized_pnl_sek)||0;
- $("tradeRealizedPnl").textContent="Realiserat: "+tradeNumber(realizedSek/fxRate,2)+" EUR · "+tradeSek(realizedSek);
+ const totalPnlSek=realizedSek+unrealizedSek;
+ const totalPnlEur=totalPnlSek/fxRate;
+ const pnlIsPartial=!unrealizedComplete||lockedResiduals.length>0;
+ $("tradeDailyPnl").textContent=(pnlIsPartial?"":"")+(totalPnlEur>=0?"+":"")+tradeNumber(totalPnlEur,2)+" EUR";
+ $("tradeDailyPnl").style.color=totalPnlEur>=0?"#85e6ba":"#ff9b9b";
+ $("tradeRealizedPnl").textContent=(pnlIsPartial?"Delvis resultat · låsta/ovärderade innehav ej medräknade · ":"Totalt inkl. orealiserat · ")+"Realiserat: "+tradeNumber(realizedSek/fxRate,2)+" EUR · "+tradeSek(realizedSek);
  $("tradeUpdatedAt").textContent="Senast uppdaterad: "+tradeTime(data.updated_at)+" · Uppdateras automatiskt varje minut";
  const ordersEnabled=Boolean(data.orders_enabled??team.orders_enabled);
  $("tradeWorkerStatus").textContent=team.emergency_stop?"● NÖDSTOPP":ordersEnabled?"● LIVEORDER AKTIVA":team.live_enabled?"● LIVE PÅ · ORDER SPÄRRADE":"● LIVEHANDEL PAUSAD";
  $("tradeWorkerStatus").style.color=team.emergency_stop?"#ff8b8b":ordersEnabled?"#8ce9bc":"#ffca91";
- renderTradeAssets(account,positions,fxRate);renderTradePositions(positions,account.assets||[],fxRate);renderTradeHistory(team,account);renderTradeRadar(data.opportunities||[]);renderTradeNews(data.news_intelligence||{});
+ renderTradeAssets(account,positions,fxRate);renderTradePositions(positions,account.assets||[],fxRate,lockedResiduals);renderTradeHistory(team,account);renderTradeRadar(data.opportunities||[]);renderTradeNews(data.news_intelligence||{});
  const worker=team.worker||{},risk=team.risk||{};
  $("tradeSystemInfo").innerHTML=
   "<div>Senaste lyckade körning: <b>"+tradeEscape(tradeTime(worker.last_success_at))+"</b></div>"+
@@ -3116,10 +3118,10 @@ function renderTradeAssets(account,positions=[],fxRate=11.2){
   warning.append(box);
  }
 }
-function renderTradePositions(positions,assets=[],fxRate=11.2){
+function renderTradePositions(positions,assets=[],fxRate=11.2,lockedResiduals=[]){
  const target=$("tradePositions");target.replaceChildren();
  const exchange=new Map((assets||[]).map(a=>[String(a.asset||a.symbol||"").toUpperCase(),Number(a.balance)||0]));
- if(!positions.length){target.textContent="Inga bekräftade Trade AI-innehav i AI-journalen. Kraken-saldon som inte är registrerade visas separat under saldo per tillgång.";return}
+ if(!positions.length&&!lockedResiduals.length){target.textContent="Inga aktiva Trade AI-innehav. Kraken-saldon som inte är registrerade visas separat under saldo per tillgång.";return}
  positions.forEach(position=>{
   const card=document.createElement("div");card.className="trade-position";
   const head=document.createElement("div");head.className="trade-position-head";
@@ -3142,6 +3144,18 @@ function renderTradePositions(positions,assets=[],fxRate=11.2){
    controls.append(button);
   });
   card.append(controls);target.append(card);loadTradeChart(position.symbol,"24h",chart.id);
+ });
+ lockedResiduals.forEach(residual=>{
+  const card=document.createElement("div");card.className="trade-position";
+  const head=document.createElement("div");head.className="trade-position-head";
+  const name=document.createElement("strong");name.textContent=(residual.symbol||"Okänd tillgång")+" · LÅST RESTINNEHAV";
+  const value=document.createElement("span");
+  const eur=Number(residual.price_eur||0)*Number(residual.quantity||0);
+  value.textContent=(eur>0?tradeNumber(eur,4)+" EUR":"Värde under visningsprecision");
+  head.append(name,value);card.append(head);
+  const meta=document.createElement("div");meta.className="trade-position-meta";
+  meta.textContent="Antal enligt Kraken/AI-journal: "+tradeNumber(residual.quantity,10)+" · Kan inte säljas separat: "+tradeEscape(residual.reason||"under Krakens minimigräns")+". Minsta order: "+(residual.minimum_value_eur||"—")+" EUR / mängd "+(residual.minimum_quantity||"—")+". Beloppet ingår fortfarande i kontots totalvärde.";
+  card.append(meta);target.append(card);
  });
 }
 async function loadTradeChart(pair,period,containerId){
