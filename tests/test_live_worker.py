@@ -585,7 +585,7 @@ class LiveWorkerTests(unittest.TestCase):
         state["positions"] = {
             "ALGO/EUR": {
                 "quantity": "254.25583355",
-                "cost_basis_sek": "0.8392303629",
+                "cost_basis_sek": "0.94",
                 "base_asset": "ALGO",
             }
         }
