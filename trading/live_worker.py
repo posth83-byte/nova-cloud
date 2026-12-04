@@ -120,6 +120,42 @@ def _round_money(value: Decimal) -> Decimal:
     return value.quantize(CENT, rounding=ROUND_HALF_UP)
 
 
+
+LOSS_REENTRY_COOLDOWN_MINUTES = 60
+MIN_LIVE_HOURLY_MOMENTUM_PCT = 2.5
+
+
+def _live_entry_has_cost_edge(candles: list[dict[str, Any]]) -> bool:
+    """Require stronger 60-minute momentum before risking a live round trip."""
+    closes = []
+    for row in candles:
+        try:
+            close = float(row["close"])
+        except (KeyError, TypeError, ValueError, OverflowError):
+            continue
+        if close > 0 and __import__("math").isfinite(close):
+            closes.append(close)
+    if len(closes) < 13:
+        return False
+    return ((closes[-1] / closes[-13]) - 1.0) * 100.0 >= MIN_LIVE_HOURLY_MOMENTUM_PCT
+
+
+def _loss_reentry_cooldown_active(
+    state: dict[str, Any], symbol: str, now: datetime
+) -> bool:
+    """Prevent immediate same-coin re-entry after a verified realized loss."""
+    raw = (state.get("symbol_loss_cooldowns") or {}).get(str(symbol).upper())
+    if not raw:
+        return False
+    try:
+        until = datetime.fromisoformat(str(raw))
+        if until.tzinfo is None:
+            until = until.replace(tzinfo=timezone.utc)
+        current = now if now.tzinfo else now.replace(tzinfo=timezone.utc)
+        return until > current
+    except (TypeError, ValueError):
+        return False
+
 def _buying_allowed(state: dict[str, Any]) -> bool:
     """Central hard gate for new entries; sell-only re-arm never enables buys."""
     return not bool(state.get("sell_only_mode"))
@@ -338,6 +374,18 @@ def _apply_intent_fill(
             # Do not turn a mark-price estimate into a fabricated realized P/L.
             realized_is_known = not bool(old.get("basis_estimated"))
             realized = net_proceeds - basis * quantity if realized_is_known else ZERO
+            if realized_is_known and realized < ZERO:
+                try:
+                    sold_at = datetime.fromisoformat(str(intent.get("updated_at") or ""))
+                    if sold_at.tzinfo is None:
+                        sold_at = sold_at.replace(tzinfo=timezone.utc)
+                except (TypeError, ValueError):
+                    sold_at = datetime.now(timezone.utc)
+                cooldowns = dict(state.get("symbol_loss_cooldowns") or {})
+                cooldowns[symbol.upper()] = (
+                    sold_at + timedelta(minutes=LOSS_REENTRY_COOLDOWN_MINUTES)
+                ).isoformat()
+                state["symbol_loss_cooldowns"] = cooldowns
             remaining = old_qty - quantity
             if remaining == ZERO:
                 positions.pop(symbol, None)
@@ -962,10 +1010,16 @@ def run_live_tick() -> dict[str, Any]:
                 "sell" if position and (take_profit_exit or risk_exit)
                 else "buy" if not position and _momentum_entry_signal(
                     candles, after_timestamp=last_processed
-                )
+                ) and _live_entry_has_cost_edge(candles)
                 else None
             )
             if side is None:
+                continue
+            if side == "buy" and _loss_reentry_cooldown_active(state, symbol, now):
+                actions.append({
+                    "symbol": symbol, "side": "buy",
+                    "result": "buy_blocked_recent_realized_loss_cooldown",
+                })
                 continue
             # Hard worker-side guard: no buy signal can reach order submission in sell-only mode.
             if side == "buy" and not _buying_allowed(state):
