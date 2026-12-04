@@ -63,6 +63,54 @@ class TradingApiTests(unittest.TestCase):
         self.assertFalse(result["orders_enabled"])
         self.assertFalse(result["withdrawals_enabled"])
 
+    def test_live_dashboard_separates_tiny_kraken_dust_from_active_positions(self):
+        state = {
+            "enabled": True, "emergency_stop": False, "cash_sek": "100.00",
+            "positions": {
+                "ETH/EUR": {
+                    "quantity": "0.00000024", "cost_basis_sek": "30000",
+                    "base_asset": "XETH",
+                }
+            },
+            "realized_pnl_sek": "0", "day_start_equity_sek": "100.00",
+            "trades": [], "worker": {}, "risk": {},
+        }
+        fx = {"rate": 11.2, "date": "2026-11-26", "source": "test"}
+        account = {"connected": True, "eur_balance": "10", "open_orders_count": 0}
+        valuation = {
+            "total_eur": 10.001, "total_sek": 112.01, "valuation_complete": True,
+            "unpriced_assets": [],
+            "assets": [
+                {"asset": "ZEUR", "symbol": "EUR", "balance": 10.0, "price_eur": 1.0, "value_eur": 10.0, "value_sek": 112.0},
+                {"asset": "XETH", "symbol": "ETH/EUR", "balance": 0.00000024, "price_eur": 3000.0, "value_eur": 0.00072, "value_sek": 0.01},
+            ],
+        }
+        with (
+            patch.dict("os.environ", {"TRADE_DASHBOARD_TOKEN": "read-only-secret"}),
+            patch.object(api, "load_or_create_live_state", return_value=(state, 5)),
+            patch.object(api, "fetch_eur_sek_rate", return_value=fx),
+            patch.object(api, "run_read_only_preflight", return_value=account),
+            patch.object(api, "get_account_balances", return_value={"ZEUR": "10", "XETH": "0.00000024"}),
+            patch.object(api, "value_account_balances", return_value=valuation),
+            patch.object(api, "scan_markets", return_value={"markets": [{
+                "symbol": "ETH/EUR", "min_order_qty": "0.0001", "min_cost_quote": "0.5",
+            }]}),
+            patch.object(api, "rank_opportunities", return_value={"candidates": []}),
+            patch.object(api, "list_recent_order_intents", return_value=[]),
+            patch.object(api, "get_recent_closed_orders", return_value=[]),
+        ):
+            result = asyncio.run(api.live_dashboard(
+                request=Request({"type": "http", "headers": []}),
+                x_trade_dashboard_token="read-only-secret",
+            ))
+        self.assertEqual(result["trade_ai"]["positions"], [])
+        self.assertEqual(result["trade_ai"]["position_count"], 0)
+        self.assertEqual(result["trade_ai"]["locked_residual_count"], 1)
+        residual = result["trade_ai"]["locked_residuals"][0]
+        self.assertEqual(residual["symbol"], "ETH/EUR")
+        self.assertEqual(residual["status"], "locked_residual")
+        self.assertEqual(residual["quantity"], "2.4E-7" if False else "2.4E-7")
+
     def test_status_is_read_only_paper_mode(self):
         result = asyncio.run(api.trading_status())
         self.assertEqual(result["status"], "online")
