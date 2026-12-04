@@ -468,6 +468,13 @@ async def live_dashboard(request: Request, x_trade_dashboard_token: str | None =
                     "estimated_basis" if position.get("basis_estimated", False)
                     else "priced" if market_value is not None else "price_unavailable"
                 ),
+                "sellability_status": (
+                    "locked_residual_below_kraken_minimum"
+                    if any(
+                        str(row.get("symbol") or "") == str(symbol)
+                        for row in list((state.get("worker") or {}).get("untradeable_residuals") or [])
+                    ) else "not_currently_blocked"
+                ),
             })
         eur_balance = Decimal(str(account["eur_balance"]))
         available_eur_sek = (eur_balance * rate).quantize(Decimal("0.01"))
