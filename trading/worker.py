@@ -148,10 +148,12 @@ def _momentum_entry_signal(
         fast > slow * 1.0005
         and last > fast
         and 48.0 <= rsi <= 72.0
-        and 0.10 <= momentum_3 <= 4.0
-        and 0.05 <= momentum_6 <= 6.0
-        and momentum_12 >= 0.10
-        and positive_bars_6 >= 3
+        # Require enough one-hour movement to plausibly cover round-trip
+        # fees, spread and slippage. Tiny positive momentum is not an edge.
+        and 0.15 <= momentum_3 <= 4.0
+        and 0.65 <= momentum_6 <= 6.0
+        and momentum_12 >= 1.50
+        and positive_bars_6 >= 4
         and volatility <= 2.5
         and 0.0 <= distance_from_fast <= 2.0
     )
