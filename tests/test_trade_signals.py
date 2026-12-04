@@ -17,7 +17,7 @@ def candles_from_returns(returns):
 class LiveEntrySignalTests(unittest.TestCase):
     def test_cost_aware_multi_horizon_uptrend_is_confirmed(self):
         pattern = [-0.30, 0.38, 0.38]
-        candles = candles_from_returns(pattern * 14)
+        candles = candles_from_returns(pattern * 13 + [-0.25, 0.32])
         self.assertTrue(_momentum_entry_signal(candles))
 
     def test_weak_positive_momentum_is_not_enough_to_cover_round_trip_costs(self):
