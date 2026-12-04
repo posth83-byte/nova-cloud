@@ -15,13 +15,18 @@ def candles_from_returns(returns):
 
 
 class LiveEntrySignalTests(unittest.TestCase):
-    def test_orderly_multi_horizon_uptrend_is_confirmed(self):
-        pattern = [-0.12, 0.15, -0.12, 0.15, -0.12, 0.15]
+    def test_cost_aware_multi_horizon_uptrend_is_confirmed(self):
+        pattern = [-0.30, 0.38, 0.38]
         candles = candles_from_returns(pattern * 14)
         self.assertTrue(_momentum_entry_signal(candles))
 
-    def test_single_sharp_spike_is_not_chased(self):
+    def test_weak_positive_momentum_is_not_enough_to_cover_round_trip_costs(self):
         pattern = [-0.12, 0.15, -0.12, 0.15, -0.12, 0.15]
+        candles = candles_from_returns(pattern * 14)
+        self.assertFalse(_momentum_entry_signal(candles))
+
+    def test_single_sharp_spike_is_not_chased(self):
+        pattern = [-0.30, 0.38, 0.38]
         candles = candles_from_returns(pattern * 13 + [1.8, 1.8, 1.8])
         self.assertFalse(_momentum_entry_signal(candles))
 
@@ -30,7 +35,7 @@ class LiveEntrySignalTests(unittest.TestCase):
         self.assertFalse(_momentum_entry_signal(candles))
 
     def test_only_new_closed_candles_can_trigger_entry(self):
-        pattern = [-0.12, 0.15, -0.12, 0.15, -0.12, 0.15]
+        pattern = [-0.30, 0.38, 0.38]
         candles = candles_from_returns(pattern * 14)
         self.assertFalse(
             _momentum_entry_signal(candles, after_timestamp=candles[-1]["timestamp"])
