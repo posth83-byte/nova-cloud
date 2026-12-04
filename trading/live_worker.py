@@ -92,6 +92,30 @@ def _d(value: Any) -> Decimal:
     return result
 
 
+def _remove_positions_absent_from_exchange(
+    positions: dict[str, Any], balances: dict[str, Any],
+    pending_symbols: set[str] | list[str] | tuple[str, ...] = (),
+) -> tuple[dict[str, Any], list[str]]:
+    """Drop stale ledger holdings only when Kraken explicitly reports zero balance.
+
+    Never infer a sale or realized P/L from this cleanup: external/manual fills
+    have no verified order cost/fee history in our journal.
+    """
+    pending = {str(symbol).upper() for symbol in pending_symbols}
+    reconciled = dict(positions)
+    removed: list[str] = []
+    for symbol, position in list(reconciled.items()):
+        if str(symbol).upper() in pending or not isinstance(position, dict):
+            continue
+        base_asset = str(position.get("base_asset") or "").upper()
+        if not base_asset or base_asset not in balances:
+            continue
+        if _d(balances.get(base_asset) or "0") <= ZERO:
+            reconciled.pop(symbol, None)
+            removed.append(str(symbol))
+    return reconciled, sorted(removed)
+
+
 def _round_money(value: Decimal) -> Decimal:
     return value.quantize(CENT, rounding=ROUND_HALF_UP)
 
@@ -703,6 +727,12 @@ def run_live_tick() -> dict[str, Any]:
         markets = markets_result.get("markets") or []
         by_symbol = {str(row.get("symbol", "")).upper(): row for row in markets}
         positions = dict(state.get("positions") or {})
+        # Kraken is authoritative for whether an asset is still held. Remove
+        # stale local positions only on an explicit zero balance, and preserve
+        # symbols with an unapplied order so the journal can reconcile first.
+        positions, removed_holdings = _remove_positions_absent_from_exchange(
+            positions, balances, pending_symbols
+        )
         # Reconcile untracked Kraken balances into the live watchlist. Their
         # acquisition cost is unknown, so use the current mark as a neutral
         # estimated basis and label it explicitly; never invent historical P/L.
@@ -732,12 +762,14 @@ def run_live_tick() -> dict[str, Any]:
             if isinstance(position, dict) and not position.get("opened_at"):
                 position["opened_at"] = now.isoformat()
         state["positions"] = positions
-        if imported_holdings:
+        if imported_holdings or removed_holdings:
             worker = dict(state.get("worker") or {})
             worker["last_exchange_reconciliation"] = {
                 "timestamp": now.isoformat(),
                 "imported_symbols": sorted(imported_holdings),
+                "removed_zero_balance_symbols": removed_holdings,
                 "basis": "estimated_at_first_reconciliation_mark",
+                "external_realized_pnl": "unknown_not_added_to_ledger",
             }
             state["worker"] = worker
         missing = [symbol for symbol in positions if symbol.upper() not in by_symbol]

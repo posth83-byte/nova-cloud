@@ -28,6 +28,25 @@ class LiveWorkerTests(unittest.TestCase):
             "worker": {},
         }
 
+    def test_exchange_zero_balance_removes_stale_position_without_fabricating_pnl(self):
+        positions = {
+            "ETH/EUR": {"base_asset": "ETH", "quantity": "0.01"},
+            "LINK/EUR": {"base_asset": "LINK", "quantity": "2"},
+        }
+        reconciled, removed = live_worker._remove_positions_absent_from_exchange(
+            positions, {"ETH": "0", "LINK": "2"}
+        )
+        self.assertEqual(removed, ["ETH/EUR"])
+        self.assertEqual(set(reconciled), {"LINK/EUR"})
+
+    def test_exchange_zero_balance_does_not_remove_position_with_pending_order(self):
+        positions = {"ETH/EUR": {"base_asset": "ETH", "quantity": "0.01"}}
+        reconciled, removed = live_worker._remove_positions_absent_from_exchange(
+            positions, {"ETH": "0"}, pending_symbols={"ETH/EUR"}
+        )
+        self.assertEqual(removed, [])
+        self.assertIn("ETH/EUR", reconciled)
+
     def test_sell_only_mode_is_explicit_and_disables_buying(self):
         state = dict(self.state)
         state["sell_only_mode"] = True
