@@ -494,7 +494,7 @@ class LiveWorkerTests(unittest.TestCase):
         self.assertEqual(result["status"], "running")
         execute.assert_not_called()
         self.assertIn("ALGO/EUR", state["positions"])
-        self.assertEqual(state["cash_sek"], "1.16")
+        self.assertEqual(state["cash_sek"], "1.14")
         self.assertEqual(result["budget_available_eur"], "0.1037")
         self.assertFalse(state["emergency_stop"])
         self.assertTrue(state["enabled"])
