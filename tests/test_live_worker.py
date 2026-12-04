@@ -49,7 +49,7 @@ class LiveWorkerTests(unittest.TestCase):
         self.assertFalse(live_worker._below_exchange_minimum(Decimal("1"), Decimal("3"), market))
 
     def test_sell_minimum_blocker_explains_locked_residual_without_changing_quantity(self):
-        market = {"min_order_qty": "0.01", "min_cost_quote": "2.0"}
+        market = {"min_order_qty": "0.01", "min_cost_quote": "0.2"}
         blocker = live_worker._sell_minimum_blocker(
             Decimal("0.005"), Decimal("100"), market
         )
