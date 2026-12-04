@@ -453,6 +453,7 @@ class LiveWorkerTests(unittest.TestCase):
             patch.object(live_worker, "fetch_ohlc_candles", return_value={"candles": candles}),
             patch.object(live_worker, "_cross_signal", return_value=(False, False)) as cross_signal,
             patch.object(live_worker, "_momentum_entry_signal", return_value=True) as momentum_signal,
+            patch.object(live_worker, "_live_entry_has_cost_edge", return_value=True),
             patch.object(live_worker, "_select_watchlist", return_value=({"LINK/EUR"}, 0)),
             patch.object(live_worker, "list_unapplied_order_intents", return_value=[]),
             patch.object(live_worker, "get_open_orders", return_value={}) as open_orders,
