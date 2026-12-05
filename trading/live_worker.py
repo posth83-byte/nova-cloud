@@ -51,6 +51,7 @@ MAX_SPREAD_PCT = 0.35
 # Existing positions may still be exited through a bounded IOC limit when the
 # spread is wider than the entry filter. Above 1.0% we wait for better liquidity.
 MAX_SELL_SPREAD_PCT = Decimal("1.00")
+MAX_PROFIT_EXIT_SPREAD_PCT = Decimal("1.25")
 MIN_TURNOVER_EUR = 10_000.0
 # Keep the best 15 opportunities on every tick and use the remaining slots
 # for oldest-first coverage. With ~100 markets this refreshes the full universe
@@ -264,8 +265,17 @@ def _open_order_matches_pair(
     return False
 
 
-def _sell_spread_allowed(spread_pct: Decimal) -> bool:
-    """Permit exits through a wider spread only while the IOC price collar remains bounded."""
+def _sell_spread_allowed(
+    spread_pct: Decimal, *, profitable_exit: bool = False
+) -> bool:
+    """A fee- and buffer-checked profit exit may use the live bid despite a wider spread.
+
+    Risk-only exits retain the spread ceiling: do not pay an excessive liquidity
+    penalty to realize a loss unless the position is already beyond its hard risk limit.
+    All exits still use the bounded IOC price collar and Kraken minimum checks.
+    """
+    if profitable_exit:
+        return spread_pct <= MAX_PROFIT_EXIT_SPREAD_PCT
     return spread_pct <= MAX_SELL_SPREAD_PCT
 
 
@@ -1156,7 +1166,7 @@ def run_live_tick() -> dict[str, Any]:
                     continue
                 lot_decimals = int(market.get("lot_decimals") or 8)
                 qty = qty.quantize(Decimal(1).scaleb(-lot_decimals), rounding=ROUND_DOWN)
-                if not _sell_spread_allowed(spread):
+                if not _sell_spread_allowed(spread, profitable_exit=take_profit_exit):
                     actions.append({
                         "symbol": symbol, "side": side,
                         "result": "sell_waiting_for_better_spread",
