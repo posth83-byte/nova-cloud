@@ -106,6 +106,8 @@ class LiveWorkerTests(unittest.TestCase):
 
     def test_fee_checked_profit_exit_can_use_wider_live_spread(self):
         self.assertTrue(live_worker._sell_spread_allowed(Decimal("1.03"), profitable_exit=True))
+        self.assertTrue(live_worker._sell_spread_allowed(Decimal("1.25"), profitable_exit=True))
+        self.assertFalse(live_worker._sell_spread_allowed(Decimal("1.26"), profitable_exit=True))
         self.assertFalse(live_worker._sell_spread_allowed(Decimal("1.03")))
         self.assertTrue(live_worker._sell_spread_allowed(Decimal("0.99")))
 
