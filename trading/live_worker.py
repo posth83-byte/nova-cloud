@@ -264,9 +264,16 @@ def _open_order_matches_pair(
     return False
 
 
-def _sell_spread_allowed(spread_pct: Decimal) -> bool:
-    """Permit exits through a wider spread only while the IOC price collar remains bounded."""
-    return spread_pct <= MAX_SELL_SPREAD_PCT
+def _sell_spread_allowed(
+    spread_pct: Decimal, *, profitable_exit: bool = False
+) -> bool:
+    """A fee- and buffer-checked profit exit may use the live bid despite a wider spread.
+
+    Risk-only exits retain the spread ceiling: do not pay an excessive liquidity
+    penalty to realize a loss unless the position is already beyond its hard risk limit.
+    All exits still use the bounded IOC price collar and Kraken minimum checks.
+    """
+    return profitable_exit or spread_pct <= MAX_SELL_SPREAD_PCT
 
 
 def _acquire_lease(
@@ -1156,7 +1163,7 @@ def run_live_tick() -> dict[str, Any]:
                     continue
                 lot_decimals = int(market.get("lot_decimals") or 8)
                 qty = qty.quantize(Decimal(1).scaleb(-lot_decimals), rounding=ROUND_DOWN)
-                if not _sell_spread_allowed(spread):
+                if not _sell_spread_allowed(spread, profitable_exit=take_profit_exit):
                     actions.append({
                         "symbol": symbol, "side": side,
                         "result": "sell_waiting_for_better_spread",
