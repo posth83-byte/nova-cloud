@@ -104,6 +104,11 @@ class LiveWorkerTests(unittest.TestCase):
         self.assertFalse(live_worker._market_is_monitorable(Decimal("1.2"), Decimal("100"), False))
         self.assertFalse(live_worker._market_is_monitorable(Decimal("0.1"), Decimal("100"), False))
 
+    def test_fee_checked_profit_exit_can_use_wider_live_spread(self):
+        self.assertTrue(live_worker._sell_spread_allowed(Decimal("1.03"), profitable_exit=True))
+        self.assertFalse(live_worker._sell_spread_allowed(Decimal("1.03")))
+        self.assertTrue(live_worker._sell_spread_allowed(Decimal("0.99")))
+
     def test_sell_order_minimum_is_checked_before_exchange_validation(self):
         market = {"min_order_qty": "0.01", "min_cost_quote": "2.0"}
         self.assertTrue(live_worker._below_exchange_minimum(Decimal("0.001"), Decimal("100"), market))
