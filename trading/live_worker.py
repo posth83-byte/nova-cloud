@@ -51,6 +51,7 @@ MAX_SPREAD_PCT = 0.35
 # Existing positions may still be exited through a bounded IOC limit when the
 # spread is wider than the entry filter. Above 1.0% we wait for better liquidity.
 MAX_SELL_SPREAD_PCT = Decimal("1.00")
+MAX_PROFIT_EXIT_SPREAD_PCT = Decimal("1.25")
 MIN_TURNOVER_EUR = 10_000.0
 # Keep the best 15 opportunities on every tick and use the remaining slots
 # for oldest-first coverage. With ~100 markets this refreshes the full universe
@@ -273,7 +274,9 @@ def _sell_spread_allowed(
     penalty to realize a loss unless the position is already beyond its hard risk limit.
     All exits still use the bounded IOC price collar and Kraken minimum checks.
     """
-    return profitable_exit or spread_pct <= MAX_SELL_SPREAD_PCT
+    if profitable_exit:
+        return spread_pct <= MAX_PROFIT_EXIT_SPREAD_PCT
+    return spread_pct <= MAX_SELL_SPREAD_PCT
 
 
 def _acquire_lease(
