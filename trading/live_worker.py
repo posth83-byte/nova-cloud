@@ -648,7 +648,10 @@ def run_live_tick() -> dict[str, Any]:
     # Clear the obsolete 2% daily-loss stop only when it is the exact legacy
     # reason. Manual emergency stops and unrelated execution failures remain.
     daily_loss_reason = "Dagens förlustgräns på 2 procent är nådd."
-    if state.get("emergency_stop") and state.get("stop_reason") == daily_loss_reason:
+    legacy_stop_cleared = bool(
+        state.get("emergency_stop") and state.get("stop_reason") == daily_loss_reason
+    )
+    if legacy_stop_cleared:
         state["enabled"] = True
         state["emergency_stop"] = False
         state["stop_reason"] = None
@@ -669,7 +672,7 @@ def run_live_tick() -> dict[str, Any]:
         risk_settings.pop("daily_loss_limit_pct", None)
         state["risk"] = risk_settings
         legacy_flags_cleared = True
-    if legacy_flags_cleared or state.get("stop_reason") is None:
+    if legacy_flags_cleared or legacy_stop_cleared:
         revision = save_live_state(state, revision)
 
     # A regional asset restriction is market-specific, not an account-wide
