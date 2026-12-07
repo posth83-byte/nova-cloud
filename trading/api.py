@@ -589,7 +589,10 @@ async def live_dashboard(request: Request, x_trade_dashboard_token: str | None =
         worker_status = dict(state.get("worker") or {})
         drawdown_buy_blocked = bool(worker_status.get("last_drawdown_buy_blocked", False))
         configured_sell_only_mode = bool(state.get("sell_only_mode"))
-        cash_buy_blocked = minimum_order_eur is not None and not can_afford_minimum_order
+        cash_buy_blocked = (
+            minimum_buy_budget_eur is not None
+            and eur_balance < minimum_buy_budget_eur
+        )
         sell_only_mode = configured_sell_only_mode or cash_buy_blocked
         buying_enabled = (
             orders_enabled and not drawdown_buy_blocked
