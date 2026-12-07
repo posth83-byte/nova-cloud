@@ -105,6 +105,7 @@ def set_team_runtime(status, task=None, phase=None, active=None, completed=None)
 BASE_DIR = Path(__file__).resolve().parent
 INDEX_FILE = BASE_DIR / "index.html"
 ARCADE_FILE = BASE_DIR / "arcade.html"
+INFINITY_MATCH_FILE = BASE_DIR / "infinity-match3.html"
 PROJECTS_DIR = BASE_DIR / "projects"
 
 # Serve committed multi-file web projects (HTML/CSS/JS) as real static pages.
@@ -3868,6 +3869,13 @@ async def arcade_home():
     if not ARCADE_FILE.exists():
         raise HTTPException(status_code=404, detail="arcade.html kunde inte hittas.")
     return FileResponse(ARCADE_FILE, headers={"Cache-Control": "no-cache"})
+
+
+@app.get("/infinity-match3")
+async def infinity_match_home():
+    if not INFINITY_MATCH_FILE.exists():
+        raise HTTPException(status_code=404, detail="infinity-match3.html kunde inte hittas.")
+    return FileResponse(INFINITY_MATCH_FILE, headers={"Cache-Control": "no-cache"})
 
 
 @app.get("/")
