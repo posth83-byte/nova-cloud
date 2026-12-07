@@ -1757,6 +1757,7 @@ async def jarvis_job_worker_loop():
 async def trade_live_scheduler_loop():
     """Free in-process fallback when GitHub's scheduled event is delayed or dropped."""
     last_attempt_monotonic = None
+    last_heartbeat_monotonic = None
     while True:
         try:
             cooldown_clear = (
@@ -1797,6 +1798,31 @@ async def trade_live_scheduler_loop():
                         "TRADE_LIVE_INTERNAL_SCHEDULER_TICK "
                         + json.dumps(summary, ensure_ascii=False)
                     )
+                elif (
+                    last_heartbeat_monotonic is None
+                    or time.monotonic() - last_heartbeat_monotonic >= 300
+                ):
+                    last_tick_at = worker.get("last_tick_at")
+                    try:
+                        age_seconds = (
+                            (now - datetime.fromisoformat(str(last_tick_at).replace("Z", "+00:00")).astimezone(timezone.utc)).total_seconds()
+                            if last_tick_at else None
+                        )
+                    except (TypeError, ValueError, OverflowError):
+                        age_seconds = None
+                    heartbeat = {
+                        "enabled": True,
+                        "due": due,
+                        "cooldown_clear": cooldown_clear,
+                        "last_tick_at": last_tick_at,
+                        "age_seconds": round(age_seconds, 1) if age_seconds is not None else None,
+                        "min_interval_seconds": 360,
+                    }
+                    print(
+                        "TRADE_LIVE_INTERNAL_SCHEDULER_HEARTBEAT "
+                        + json.dumps(heartbeat, ensure_ascii=False)
+                    )
+                    last_heartbeat_monotonic = time.monotonic()
         except asyncio.CancelledError:
             raise
         except Exception as error:
