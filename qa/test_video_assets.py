@@ -45,6 +45,9 @@ def main():
     with patch.object(video_assets, "_request_json", side_effect=RuntimeError("offline")):
         assert video_assets.search_commons_images("solenergi") == []
     print("PASS Commons license filtering, attribution extraction and offline fallback.")
+    test_scene_search_uses_english_visual_terms_and_topic_fallback()
+    test_scene_search_falls_back_to_topic_for_explainers()
+    print("PASS scene-aware English image search and topic fallback.")
 
 
 def test_scene_search_uses_english_visual_terms_and_topic_fallback():
