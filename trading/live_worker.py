@@ -162,6 +162,29 @@ def _buying_allowed(state: dict[str, Any]) -> bool:
     return not bool(state.get("sell_only_mode"))
 
 
+def _clear_legacy_daily_loss_flags(state: dict[str, Any]) -> bool:
+    """Remove obsolete 2% daily-loss UI flags without touching live risk controls."""
+    legacy_keys = (
+        "buy_blocked_reason",
+        "buy_blocked_day_key",
+        "daily_loss_review",
+        "daily_loss_review_reason",
+    )
+    changed = False
+    for key in legacy_keys:
+        if key in state:
+            state.pop(key, None)
+            changed = True
+    worker = dict(state.get("worker") or {})
+    for key in legacy_keys:
+        if key in worker:
+            worker.pop(key, None)
+            changed = True
+    if changed:
+        state["worker"] = worker
+    return changed
+
+
 def _market_is_monitorable(spread_pct: Decimal, turnover_eur: Decimal, held_position: bool) -> bool:
     """Keep every held asset under candle surveillance; execution filters remain separate."""
     if spread_pct > Decimal(str(MAX_SPREAD_PCT)) and not held_position:
@@ -632,16 +655,16 @@ def run_live_tick() -> dict[str, Any]:
     worker["last_tick_at"] = now.isoformat()
     state["worker"] = worker
 
-    # One-time migration: clear the legacy automatic 2% daily-loss stop.
-    # Portfolio drawdown no longer disables rotation; manual emergency stops
-    # and unrelated execution failures still remain fail-closed.
+    # Clear the obsolete 2% daily-loss stop only when it is the exact legacy
+    # reason. Manual emergency stops and unrelated execution failures remain.
     daily_loss_reason = "Dagens förlustgräns på 2 procent är nådd."
-    if state.get("emergency_stop") and state.get("stop_reason") == daily_loss_reason:
+    legacy_stop_cleared = bool(
+        state.get("emergency_stop") and state.get("stop_reason") == daily_loss_reason
+    )
+    if legacy_stop_cleared:
         state["enabled"] = True
         state["emergency_stop"] = False
         state["stop_reason"] = None
-        state.pop("buy_blocked_reason", None)
-        state.pop("buy_blocked_day_key", None)
         worker = dict(state.get("worker") or {})
         worker.update({
             "status": "running",
@@ -649,14 +672,17 @@ def run_live_tick() -> dict[str, Any]:
             "last_blocker": "legacy_daily_loss_stop_cleared",
         })
         state["worker"] = worker
-        revision = save_live_state(state, revision)
-    # Remove all legacy daily-loss controls from persisted live state.
-    state.pop("buy_blocked_reason", None)
-    state.pop("buy_blocked_day_key", None)
+
+    # The former daily-loss gate was removed. Clear its stale dashboard flags
+    # at both the root and worker level, while retaining the 10% trade-risk
+    # exit and all independent execution/emergency protections.
+    legacy_flags_cleared = _clear_legacy_daily_loss_flags(state)
     risk_settings = dict(state.get("risk") or {})
     if "daily_loss_limit_pct" in risk_settings:
         risk_settings.pop("daily_loss_limit_pct", None)
         state["risk"] = risk_settings
+        legacy_flags_cleared = True
+    if legacy_flags_cleared or legacy_stop_cleared:
         revision = save_live_state(state, revision)
 
     # A regional asset restriction is market-specific, not an account-wide
@@ -1318,6 +1344,7 @@ def run_live_tick() -> dict[str, Any]:
             last_blocker = "no_entry_or_exit_signal_on_latest_closed_candles"
         worker.update({
             "status": "running",
+            "monitor_only": False,
             "last_success_at": now.isoformat(),
             "last_error": None,
             "last_fx": fx,
