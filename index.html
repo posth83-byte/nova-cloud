@@ -2993,15 +2993,30 @@ $("tradeAccessPanel").hidden=false;$("tradeDashboardContent").hidden=true;
    $("tradeAccessMessage").textContent="Dashboardnyckeln är ogiltig. Kontrollera Render → Environment.";return false;
   }
   if(!response.ok)throw new Error("Kraken kunde inte lämna ut kontodata ("+response.status+").");
-  const data=await response.json();$("tradeAccessPanel").hidden=true;$("tradeDashboardContent").hidden=false;
-  renderTradeDashboard(data);$("tradeConnectionState").textContent="● KRAKEN ANSLUTEN · SKRIVSKYDDAD";
+  const data=await response.json();
+  if(!data||typeof data!=="object"||!data.account||typeof data.account!=="object"){
+   throw new Error("Dashboarden svarade utan kontodata.");
+  }
+  $("tradeAccessPanel").hidden=true;$("tradeDashboardContent").hidden=false;
+  try{
+   renderTradeDashboard(data);
+  }catch(renderError){
+   $("tradeTotalValue").textContent="Saldo kunde inte visas";
+   $("tradeTotalValueSek").textContent="Kontodata mottogs men kunde inte ritas upp";
+   throw renderError;
+  }
+  $("tradeConnectionState").textContent="● KRAKEN ANSLUTEN · SKRIVSKYDDAD";
   if(tradeDashboardTimer)clearInterval(tradeDashboardTimer);
   tradeDashboardTimer=setInterval(()=>{if(document.visibilityState==="visible"&&!$("tradeView").classList.contains("hidden"))refreshTradeDashboard()},60000);
   return true;
  }catch(error){
   $("tradeConnectionState").textContent="● KRAKEN-DATA EJ TILLGÄNGLIG";
-  if(openedFromUnlock)$("tradeAccessMessage").textContent=error.message;
-  else $("tradeUpdatedAt").textContent="Senaste uppdatering misslyckades · "+error.message;
+  if(openedFromUnlock)$("tradeAccessMessage").textContent=error.message||"Kontosaldot kunde inte läsas.";
+  else $("tradeUpdatedAt").textContent="Senaste uppdatering misslyckades · "+(error.message||"Okänt fel");
+  if(!$("tradeDashboardContent").hidden&&$("tradeTotalValue").textContent==="—"){
+   $("tradeTotalValue").textContent="Saldo ej inläst";
+   $("tradeTotalValueSek").textContent=error.message||"Kontodata saknas";
+  }
   return false;
  }
 }
@@ -3180,33 +3195,37 @@ function renderTradeHistory(team,account){
  const seen=new Set();
  const toMillis=value=>{
   if(value===null||value===undefined||value==="")return 0;
-  const numeric=Number(value);
+  if(typeof value==="number"&&Number.isFinite(value)&&value>0)return value<100000000000?value*1000:value;
+  const textValue=String(value).trim();
+  const numeric=Number(textValue);
   if(Number.isFinite(numeric)&&numeric>0)return numeric<100000000000?numeric*1000:numeric;
-  const parsed=Date.parse(String(value));
+  const parsed=Date.parse(textValue);
   return Number.isFinite(parsed)?parsed:0;
  };
+ const latestStamp=(...values)=>Math.max(0,...values.map(toMillis));
  const add=(key,event)=>{if(!key||seen.has(key))return;seen.add(key);events.push(event)};
  const intentByTxid=new Map(intents.filter(x=>x.txid).map(x=>[String(x.txid),x]));
  const intentByClientId=new Map(intents.filter(x=>x.client_order_id).map(x=>[String(x.client_order_id),x]));
  krakenOrders.forEach(order=>{
-  const stamp=order.closed_at||order.opened_at;
-  const matchedIntent=intentByTxid.get(String(order.txid||""));
+  const matchedIntent=intentByTxid.get(String(order.txid||""))||intentByClientId.get(String(order.client_order_id||""));
+  const stamp=latestStamp(order.closed_at,order.opened_at,matchedIntent?.updated_at,matchedIntent?.created_at);
   add("kraken:"+String(order.txid||order.pair+":"+stamp),{
-   kind:"exchange",time:toMillis(stamp),order,matchedIntent
+   kind:"exchange",time:stamp,order,matchedIntent
   });
  });
  trades.forEach(trade=>{
-  const stamp=trade.timestamp;
+  const stamp=trade.timestamp||trade.updated_at||trade.created_at;
   const clientId=String(trade.client_order_id||"");
   const matchingIntent=clientId?intentByClientId.get(clientId):null;
+  const eventTime=latestStamp(stamp,matchingIntent?.updated_at,matchingIntent?.created_at);
   add("trade:"+(clientId||String(trade.pair)+":"+String(stamp)+":"+String(trade.side)),{
-   kind:"trade",time:toMillis(stamp),trade
+   kind:"trade",time:eventTime,trade
   });
  });
  intents.forEach(intent=>{
   const stamp=intent.updated_at||intent.created_at;
   add("intent:"+(intent.client_order_id||intent.txid||String(intent.symbol)+":"+String(stamp)),{
-   kind:"intent",time:toMillis(stamp),intent
+   kind:"intent",time:latestStamp(intent.updated_at,intent.created_at),intent
   });
  });
  if(!events.length){target.textContent="Kraken rapporterar inga avslutade order i den senaste historiken.";return}
