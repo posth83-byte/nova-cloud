@@ -221,6 +221,40 @@ def _sell_minimum_blocker(
     }
 
 
+def _minimum_buy_budget_eur(
+    markets: list[dict[str, Any]],
+    held_symbols: set[str],
+    *,
+    fee_rate: Decimal,
+    slippage_rate: Decimal,
+) -> Decimal | None:
+    """Return the cheapest affordable new-entry budget, excluding held pairs.
+
+    Includes the bounded IOC price collar and estimated fee/slippage reserve.
+    Existing holdings are deliberately excluded so low EUR cash can never
+    disable their sell surveillance or exit execution.
+    """
+    held = {str(symbol).upper() for symbol in held_symbols}
+    requirements: list[Decimal] = []
+    reserve = Decimal("1") + BUY_IOC_PRICE_BUFFER + fee_rate + slippage_rate
+    for row in markets:
+        symbol = str(row.get("symbol") or "").upper()
+        if not symbol or symbol in held:
+            continue
+        try:
+            ask = _d(row.get("ask") or 0)
+            min_qty = _d(row.get("min_order_qty") or 0)
+            min_cost = _d(row.get("min_cost_quote") or 0)
+        except (TypeError, ValueError, ArithmeticError, LiveWorkerError):
+            continue
+        if ask <= ZERO:
+            continue
+        minimum = max(min_cost, min_qty * ask)
+        if minimum > ZERO:
+            requirements.append(minimum * reserve)
+    return min(requirements) if requirements else None
+
+
 def _minimum_aware_buy_quantity(
     raw_quantity: Decimal,
     limit_price: Decimal,
@@ -950,6 +984,16 @@ def run_live_tick() -> dict[str, Any]:
             # Existing holdings remain eligible for exit signals regardless
             # of the available EUR cash or new-buy exchange minimum.
             eligible.append(row)
+        minimum_buy_budget_eur = _minimum_buy_budget_eur(
+            eligible,
+            position_symbols,
+            fee_rate=_d(risk.get("fee_rate") or "0.004"),
+            slippage_rate=_d(risk.get("slippage_rate") or "0.0015"),
+        )
+        cash_buy_blocked = (
+            minimum_buy_budget_eur is not None
+            and eur_balance < minimum_buy_budget_eur
+        )
         radar = rank_opportunities(
             eligible, equity_sek=max(float(available_sek), 0.01),
             eur_sek=float(rate), limit=max(1, len(eligible)),
@@ -1060,6 +1104,15 @@ def run_live_tick() -> dict[str, Any]:
             # Hard worker-side guard: no buy signal can reach order submission in sell-only mode.
             if side == "buy" and not _buying_allowed(state):
                 actions.append({"symbol": symbol, "side": "buy", "result": "buy_blocked_sell_only_mode"})
+                continue
+            if side == "buy" and cash_buy_blocked:
+                actions.append({
+                    "symbol": symbol,
+                    "side": "buy",
+                    "result": "buy_blocked_insufficient_eur_for_exchange_minimum",
+                    "available_eur": format(eur_balance, "f"),
+                    "minimum_required_eur": format(minimum_buy_budget_eur, "f"),
+                })
                 continue
             base_asset = str(
                 market.get("base_asset")
@@ -1338,6 +1391,11 @@ def run_live_tick() -> dict[str, Any]:
             last_blocker = "position_balance_reconciliation_required"
         elif any(row.get("result") == "market_blocked_by_kraken_region" for row in actions):
             last_blocker = "kraken_region_restricted_assets_skipped"
+        elif cash_buy_blocked and any(
+            row.get("result") == "buy_blocked_insufficient_eur_for_exchange_minimum"
+            for row in actions
+        ):
+            last_blocker = "insufficient_eur_for_exchange_minimum_sell_only"
         elif actions:
             last_blocker = "signal_blocked_by_position_or_exchange_minimum"
         else:
@@ -1369,9 +1427,14 @@ def run_live_tick() -> dict[str, Any]:
             "last_equity_sek": format(_round_money(equity), "f"),
             "last_drawdown_buy_blocked": False,
             "last_drawdown_pct": format(drawdown_pct * Decimal("100"), "f"),
-            "last_buying_enabled": _buying_allowed(state),
+            "last_buying_enabled": _buying_allowed(state) and not cash_buy_blocked,
             "last_selling_enabled": True,
-            "sell_only_mode": not _buying_allowed(state),
+            "sell_only_mode": (not _buying_allowed(state)) or cash_buy_blocked,
+            "last_cash_buy_blocked": cash_buy_blocked,
+            "last_minimum_buy_budget_eur": (
+                format(minimum_buy_budget_eur, "f")
+                if minimum_buy_budget_eur is not None else None
+            ),
             "last_exchange_holdings_reconciled": sorted(imported_holdings),
             "region_restricted_assets": sorted(region_restricted_assets),
         })
@@ -1386,10 +1449,14 @@ def run_live_tick() -> dict[str, Any]:
             "budget_available_eur": format(eur_balance, "f"),
             "last_blocker": last_blocker,
             "revision": revision, "orders_enabled": True,
-            "trading_mode": "live_spot",
-            "buying_enabled": _buying_allowed(state),
+            "trading_mode": (
+                "live_spot_sell_only"
+                if (not _buying_allowed(state)) or cash_buy_blocked
+                else "live_spot"
+            ),
+            "buying_enabled": _buying_allowed(state) and not cash_buy_blocked,
             "selling_enabled": True,
-            "sell_only_mode": not _buying_allowed(state),
+            "sell_only_mode": (not _buying_allowed(state)) or cash_buy_blocked,
             "withdrawals_enabled": False,
         }
     except StrategyDataError as exc:

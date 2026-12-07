@@ -28,6 +28,29 @@ class LiveWorkerTests(unittest.TestCase):
             "worker": {},
         }
 
+    def test_minimum_buy_budget_excludes_held_pairs_and_reserves_execution_costs(self):
+        markets = [
+            {
+                "symbol": "HELD/EUR", "ask": "0.50",
+                "min_order_qty": "1", "min_cost_quote": "0.50",
+            },
+            {
+                "symbol": "NEW/EUR", "ask": "0.50",
+                "min_order_qty": "2", "min_cost_quote": "1.50",
+            },
+        ]
+        required = live_worker._minimum_buy_budget_eur(
+            markets, {"HELD/EUR"},
+            fee_rate=Decimal("0.004"),
+            slippage_rate=Decimal("0.0015"),
+        )
+        self.assertEqual(required, Decimal("1.515750"))
+        self.assertIsNone(live_worker._minimum_buy_budget_eur(
+            markets[:1], {"HELD/EUR"},
+            fee_rate=Decimal("0.004"),
+            slippage_rate=Decimal("0.0015"),
+        ))
+
     def test_exchange_zero_balance_removes_stale_position_without_fabricating_pnl(self):
         positions = {
             "ETH/EUR": {"base_asset": "ETH", "quantity": "0.01"},
