@@ -548,8 +548,13 @@ async def live_dashboard(request: Request, x_trade_dashboard_token: str | None =
         orders_enabled = _live_orders_enabled(state)
         worker_status = dict(state.get("worker") or {})
         drawdown_buy_blocked = bool(worker_status.get("last_drawdown_buy_blocked", False))
-        sell_only_mode = bool(state.get("sell_only_mode"))
-        buying_enabled = orders_enabled and not drawdown_buy_blocked and not sell_only_mode
+        configured_sell_only_mode = bool(state.get("sell_only_mode"))
+        cash_buy_blocked = minimum_order_eur is not None and not can_afford_minimum_order
+        sell_only_mode = configured_sell_only_mode or cash_buy_blocked
+        buying_enabled = (
+            orders_enabled and not drawdown_buy_blocked
+            and not configured_sell_only_mode and not cash_buy_blocked
+        )
         visible_risk = dict(state.get("risk") or {})
         visible_risk.pop("daily_loss_limit_pct", None)
         safe_intents = []
@@ -599,7 +604,13 @@ async def live_dashboard(request: Request, x_trade_dashboard_token: str | None =
                 "selling_enabled": orders_enabled,
                 "sell_only_mode": sell_only_mode,
                 "trading_mode": ("live_spot_sell_only" if orders_enabled and sell_only_mode else "live_spot" if orders_enabled else "disabled"),
-                "buy_blocked_reason": ("Säljläge aktivt – nya köp är avstängda." if sell_only_mode else worker_status.get("last_blocker") if drawdown_buy_blocked else None),
+                "buy_blocked_reason": (
+                    "Tillgängligt EUR-saldo understiger minsta köporder inklusive avgifts- och prisreserv; befintliga innehav bevakas fortfarande för försäljning."
+                    if cash_buy_blocked else
+                    "Säljläge aktivt – nya köp är avstängda."
+                    if configured_sell_only_mode else
+                    worker_status.get("last_blocker") if drawdown_buy_blocked else None
+                ),
                 "emergency_stop": bool(state.get("emergency_stop")),
                 "cash_ledger_sek": state.get("cash_sek"),
                 "positions": positions,
