@@ -57,9 +57,9 @@ const bodyGrad=ctx.createLinearGradient(0,-18,0,18);
 bodyGrad.addColorStop(0,'#f8ffff');bodyGrad.addColorStop(.12,color);bodyGrad.addColorStop(.48,color);bodyGrad.addColorStop(.78,'#52717a');bodyGrad.addColorStop(1,'#102b35');
 const fin=(points,fill,alpha=.72)=>{ctx.save();ctx.globalAlpha=alpha;ctx.fillStyle=fill;ctx.beginPath();points();ctx.closePath();ctx.fill();ctx.strokeStyle='rgba(235,255,255,.42)';ctx.lineWidth=.65;ctx.stroke();ctx.restore()};
 const membrane=(x1,y1,x2,y2,count=5)=>{ctx.save();ctx.strokeStyle='rgba(245,255,255,.35)';ctx.lineWidth=.55;for(let i=1;i<=count;i++){const u=i/(count+1);ctx.beginPath();ctx.moveTo(x1,y1);ctx.quadraticCurveTo((x1+x2)*.5+u*2,(y1+y2)*.5,x1+(x2-x1)*u,y1+(y2-y1)*u);ctx.stroke()}ctx.restore()};
-const tall=species===4?1.32:species===5?1.08:1;
-const bodyTop=species===4?-18:species===5?-14:-12;
-const bodyBottom=species===4?18:species===5?14:12;
+const tall=species===3?1.48:species===4?1.22:1;
+const bodyTop=species===3?-21:species===4?-18:species===5?-14:-12;
+const bodyBottom=species===3?21:species===4?18:species===5?14:12;
 // Tail and fins sit behind the body and flex with the current.
 fin(()=>{ctx.moveTo(-14,0);ctx.quadraticCurveTo(-24,-8,-31,-13+tailWag);ctx.quadraticCurveTo(-29,0,-34,13+tailWag);ctx.quadraticCurveTo(-21,8,-14,0)},color,.8);
 membrane(-17,0,-32,0,6);
@@ -68,11 +68,16 @@ for(let ray=0;ray<7;ray++){const u=(ray+1)/8;ctx.beginPath();ctx.moveTo(-17,0);c
 ctx.restore();
 fin(()=>{ctx.moveTo(-5,bodyTop+2);ctx.quadraticCurveTo(2,-23*tall,12,-10);ctx.quadraticCurveTo(5,-7,-5,bodyTop+2)},'#b9e8e4',.52);
 fin(()=>{ctx.moveTo(-2,bodyBottom-1);ctx.quadraticCurveTo(7,22*tall+finPulse,14,bodyBottom-2);ctx.quadraticCurveTo(5,bodyBottom+2,-2,bodyBottom-1)},color,.55);
+// Species silhouettes: long triangular angelfish fins, rounded discus profile and flowing betta veils.
+if(species===3){fin(()=>{ctx.moveTo(-11,-9);ctx.quadraticCurveTo(-7,-28,3,-39);ctx.quadraticCurveTo(6,-23,9,-11)},'#d9c18b',.72);fin(()=>{ctx.moveTo(-9,9);ctx.quadraticCurveTo(-5,28,5,39);ctx.quadraticCurveTo(9,22,12,10)},'#c9ad78',.62);}
+if(species===4){fin(()=>{ctx.moveTo(-8,-12);ctx.quadraticCurveTo(-2,-18,8,-12);ctx.quadraticCurveTo(1,-9,-8,-12)},'#f4b39b',.5);}
+if(species===5){fin(()=>{ctx.moveTo(-14,-7);ctx.quadraticCurveTo(-27,-27,-38,-25);ctx.quadraticCurveTo(-33,-7,-17,1)},'#a58bfa',.82);fin(()=>{ctx.moveTo(-14,7);ctx.quadraticCurveTo(-28,27,-37,25);ctx.quadraticCurveTo(-31,8,-17,-1)},'#8f78e8',.78);fin(()=>{ctx.moveTo(-3,-11);ctx.quadraticCurveTo(4,-29,19,-25);ctx.quadraticCurveTo(14,-12,4,-8)},'#b5a3ff',.72);}
+if(species===6){fin(()=>{ctx.moveTo(-13,-7);ctx.quadraticCurveTo(-25,-14,-30,-7);ctx.quadraticCurveTo(-22,0,-14,2)},'#f6a16c',.68);}
 fin(()=>{ctx.moveTo(0,-5);ctx.quadraticCurveTo(5,-16,11,-7);ctx.quadraticCurveTo(7,-2,0,-5)},'#e7f6f2',.34);
 ctx.save();ctx.scale(1,tall);
 ctx.fillStyle=bodyGrad;ctx.beginPath();
-if(species===5){ctx.moveTo(-17,0);ctx.bezierCurveTo(-15,-18,12,-19,20,-5);ctx.quadraticCurveTo(27,0,20,6);ctx.bezierCurveTo(10,19,-15,17,-17,0)}
-else if(species===4){ctx.moveTo(-16,0);ctx.bezierCurveTo(-18,-16,5,-21,18,-7);ctx.quadraticCurveTo(24,0,18,8);ctx.bezierCurveTo(4,22,-17,15,-16,0)}
+if(species===4){ctx.moveTo(-17,0);ctx.bezierCurveTo(-15,-20,12,-21,20,-5);ctx.quadraticCurveTo(27,0,20,6);ctx.bezierCurveTo(10,21,-15,19,-17,0)}
+else if(species===3){ctx.moveTo(-16,0);ctx.bezierCurveTo(-18,-19,5,-23,18,-7);ctx.quadraticCurveTo(24,0,18,8);ctx.bezierCurveTo(4,23,-17,18,-16,0)}
 else {ctx.moveTo(-18,0);ctx.bezierCurveTo(-14,-13,7,-15,19,-6);ctx.quadraticCurveTo(26,0,19,6);ctx.bezierCurveTo(7,15,-14,13,-18,0)}
 ctx.fill();
 // Soft reflective back and belly, with a natural lateral gradient.
