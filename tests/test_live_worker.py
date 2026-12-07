@@ -90,6 +90,35 @@ class LiveWorkerTests(unittest.TestCase):
         )
         self.assertLess(Decimal(updated["realized_pnl_sek"]), Decimal("0"))
 
+    def test_stale_daily_loss_flags_are_removed_without_changing_risk(self):
+        state = {
+            "enabled": True,
+            "risk": {"max_drawdown_pct": "0.10", "fee_rate": "0.0100"},
+            "buy_blocked_reason": "old root flag",
+            "worker": {
+                "buy_blocked_reason": "Dagens förlustgräns på 2 procent är nådd.",
+                "buy_blocked_day_key": "2026-12-06",
+                "daily_loss_review": True,
+                "daily_loss_review_reason": "old 2% message",
+                "monitor_only": True,
+                "last_buying_enabled": True,
+                "last_selling_enabled": True,
+            },
+        }
+        changed = live_worker._clear_legacy_daily_loss_flags(state)
+        self.assertTrue(changed)
+        self.assertNotIn("buy_blocked_reason", state)
+        for key in (
+            "buy_blocked_reason", "buy_blocked_day_key",
+            "daily_loss_review", "daily_loss_review_reason",
+        ):
+            self.assertNotIn(key, state["worker"])
+        self.assertTrue(state["worker"]["monitor_only"])
+        self.assertTrue(state["worker"]["last_buying_enabled"])
+        self.assertTrue(state["worker"]["last_selling_enabled"])
+        self.assertEqual(state["risk"]["max_drawdown_pct"], "0.10")
+        self.assertEqual(state["risk"]["fee_rate"], "0.0100")
+
     def test_sell_only_mode_is_explicit_and_disables_buying(self):
         state = dict(self.state)
         state["sell_only_mode"] = True
