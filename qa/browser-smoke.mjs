@@ -31,6 +31,7 @@ function collectHtml(directory) {
 }
 
 if (fs.existsSync(path.join(root, "arcade.html"))) entrypoints.push("/arcade.html");
+if (fs.existsSync(path.join(root, "aqua-world.html"))) entrypoints.push("/aqua-world.html");
 if (fs.existsSync(path.join(root, "infinity-match3.html"))) entrypoints.push("/infinity-match3.html");
 collectHtml(path.join(root, "projects"));
 if (projectEntrypoints.length === 0) {
@@ -90,6 +91,89 @@ try {
           if (!mainSource.includes('@app.get("/infinity-match3")') || !mainSource.includes("async def infinity_match_home")) {
             localFailures.push("FastAPI route for INFINITY MATCH is missing.");
           }
+        }
+
+        if (route === "/arcade.html") {
+          const aquaCard = page.locator('a[href="/aqua-world"]');
+          if (await aquaCard.count() !== 1) localFailures.push("Arcade Hub does not expose the AQUA WORLD game link.");
+          const mainSource = fs.readFileSync(path.join(root, "main.py"), "utf8");
+          if (!mainSource.includes('@app.get("/aqua-world")') || !mainSource.includes("async def aqua_world_home")) {
+            localFailures.push("FastAPI route for AQUA WORLD is missing.");
+          }
+        }
+
+        if (route === "/aqua-world.html") {
+          await page.waitForFunction(() => {
+            const canvas = document.querySelector("#tank");
+            return canvas && canvas.width > 0 && canvas.height > 0 && document.querySelectorAll("#fishList .fish-row").length >= 3;
+          }, null, { timeout: 5000 });
+          await page.waitForTimeout(500);
+          const renderedPixels = await page.locator("#tank").evaluate(canvas => {
+            const pixels = canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height).data;
+            let visible = 0;
+            for (let i = 3; i < pixels.length; i += 4) if (pixels[i] > 0) visible++;
+            return visible;
+          });
+          if (renderedPixels < 1000) localFailures.push("Aquarium canvas did not render visible scene pixels.");
+          if (await page.locator("#coins").innerText() === "") localFailures.push("Aquarium coin balance is missing.");
+          await page.locator("#feed").click();
+          if (!(await page.locator("#actionNote").innerText()).toLowerCase().includes("mat")) localFailures.push("Feed action did not provide visible feedback.");
+          await page.locator("#shop").click();
+          await page.locator("#modal").waitFor({ state: "visible", timeout: 3000 });
+          if (!(await page.locator("#modalTitle").innerText()).includes("Fiskbutiken")) localFailures.push("Fish shop did not open.");
+          if (await page.locator("#modalItems .shop-item").count() < 7) localFailures.push("Fish shop does not show all seven species.");
+          const scalarItem = page.locator("#modalItems .shop-item").filter({ hasText: "Skalär" });
+          if (await scalarItem.count() !== 1) localFailures.push("Skalär is missing from the fish shop.");
+          else await scalarItem.locator("button").click();
+          const scalarRow = page.locator("#fishList .fish-row").filter({ hasText: "Skalär" });
+          if (await scalarRow.count() !== 1) localFailures.push("Buying a Skalär did not add it to the aquarium.");
+          else if (!(await scalarRow.innerText()).includes("Hälsa 100%")) localFailures.push("New fish did not receive initialized wellbeing values.");
+          const plantsBefore = Number(await page.locator("#plantCount").innerText());
+          const coinsBeforePlant = Number(await page.locator("#coins").innerText());
+          await page.locator("#decorate").click();
+          await page.locator("#modal").waitFor({ state: "visible", timeout: 3000 });
+          const javaFern = page.locator("#modalItems .shop-item").filter({ hasText: "Javaormbunke" });
+          if (await javaFern.count() !== 1) localFailures.push("Java fern is missing from the plant shop.");
+          else await javaFern.locator("button").click();
+          if (Number(await page.locator("#plantCount").innerText()) !== plantsBefore + 1) localFailures.push("Buying a Java fern did not increase the plant count.");
+          if (Number(await page.locator("#coins").innerText()) !== coinsBeforePlant - 25) localFailures.push("Plant purchase did not deduct the correct coin amount.");
+          // Force weak water values, then verify both care actions restore the ecosystem.
+          await page.evaluate(() => {
+            const state = JSON.parse(localStorage.getItem("aquaworld-save"));
+            state.quality = 50;
+            state.oxygen = 45;
+            state.clean = 40;
+            localStorage.setItem("aquaworld-save", JSON.stringify(state));
+          });
+          await page.reload();
+          await page.locator("#water").click();
+          await page.locator("#water").click();
+          const waterState = await page.evaluate(() => JSON.parse(localStorage.getItem("aquaworld-save") || "{}"));
+          if (waterState.quality < 94 || waterState.oxygen < 61 || waterState.clean < 60) localFailures.push("Water changes did not restore the expected water parameters.");
+          await page.locator("#filter").click();
+          const filterState = await page.evaluate(() => JSON.parse(localStorage.getItem("aquaworld-save") || "{}"));
+          if (filterState.quality < 100 || filterState.clean < 94) localFailures.push("Filter cleaning did not restore cleanliness and water quality.");
+          await page.locator("#breed").click();
+          await page.locator("#modal").waitFor({ state: "visible", timeout: 3000 });
+          if (!(await page.locator("#modalTitle").innerText()).includes("Avel")) localFailures.push("Breeding and fry panel did not open.");
+          const neonBreeding = page.locator("#modalItems .shop-item").filter({ hasText: "Neontetra" });
+          if (await neonBreeding.count() !== 1) localFailures.push("Eligible Neontetra breeding option is missing.");
+          else await neonBreeding.locator("button").click();
+          const breedingState = await page.evaluate(() => JSON.parse(localStorage.getItem("aquaworld-save") || "{}"));
+          if (!breedingState.breeding || breedingState.breeding.speciesId !== 1) localFailures.push("Starting breeding did not persist an active egg batch.");
+          if (!(await page.locator("#actionNote").innerText()).includes("Rom utvecklas")) localFailures.push("Active breeding countdown is not visible.");
+          // Move the persisted hatch deadline into the past to exercise the real hatch handler deterministically.
+          await page.evaluate(() => {
+            const state = JSON.parse(localStorage.getItem("aquaworld-save"));
+            state.breeding.hatchAt = Date.now() - 1;
+            localStorage.setItem("aquaworld-save", JSON.stringify(state));
+          });
+          await page.reload();
+          await page.waitForFunction(() => document.querySelector("#fishList")?.innerText.includes("4 yngel"), null, { timeout: 5000 });
+          const hatchedState = await page.evaluate(() => JSON.parse(localStorage.getItem("aquaworld-save") || "{}"));
+          if (hatchedState.breeding) localFailures.push("Hatched eggs were not cleared from the active breeding state.");
+          if (!hatchedState.fryBatches?.some(batch => batch.speciesId === 1 && batch.count === 4)) localFailures.push("Hatched fry batch was not persisted.");
+          if (await page.evaluate(() => localStorage.getItem("aquaworld-save")) === null) localFailures.push("Aquarium save did not survive a browser reload.");
         }
 
         if (route === "/infinity-match3.html") {
