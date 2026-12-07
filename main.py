@@ -1804,9 +1804,15 @@ async def trade_live_scheduler_loop():
                 ):
                     last_tick_at = worker.get("last_tick_at")
                     try:
-                        age_seconds = (
-                            (now - datetime.fromisoformat(str(last_tick_at).replace("Z", "+00:00")).astimezone(timezone.utc)).total_seconds()
+                        previous_tick = (
+                            datetime.fromisoformat(str(last_tick_at).replace("Z", "+00:00"))
                             if last_tick_at else None
+                        )
+                        if previous_tick is not None and previous_tick.tzinfo is None:
+                            previous_tick = previous_tick.replace(tzinfo=timezone.utc)
+                        age_seconds = (
+                            (now - previous_tick.astimezone(timezone.utc)).total_seconds()
+                            if previous_tick is not None else None
                         )
                     except (TypeError, ValueError, OverflowError):
                         age_seconds = None
