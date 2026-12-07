@@ -112,7 +112,7 @@ try {
           if (!validMove) localFailures.push("Match-3 board did not expose a legal adjacent swap.");
           await page.waitForFunction(() => Number((document.querySelector("#score")?.textContent || "0").replace(/[^0-9]/g, "")) > 0, null, { timeout: 4000 });
           if (await page.locator("#moves").innerText() !== "24") localFailures.push("A valid match did not consume exactly one move.");
-          await page.waitForFunction(() => document.querySelector("#notice")?.textContent !== "Byt plats på två juveler för att matcha minst tre!", null, { timeout: 5000 });
+          await page.waitForFunction(() => document.querySelector("#shuffle")?.disabled === false, null, { timeout: 5000 });
           await page.locator("#hint").click();
           if (await page.locator("#board .tile.hint").count() === 0) localFailures.push("Hint did not highlight a legal move.");
           await page.locator("#shuffle").click();
