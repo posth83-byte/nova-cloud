@@ -121,6 +121,10 @@ try {
           await page.locator("#board .tile").first().click();
           await page.waitForFunction(previous => document.querySelector("#score")?.textContent !== previous, beforeHammer, { timeout: 4000 });
           if (await page.locator("#board .tile").count() !== 64) localFailures.push("Board size changed after using the hammer power-up.");
+          const hammerScore = Number((await page.locator("#score").innerText()).replace(/[^0-9]/g, ""));
+          if (!(await page.evaluate(score => Number(localStorage.getItem("infinity-match-best") || 0) >= score, hammerScore))) {
+            localFailures.push("High score did not include the hammer power-up points.");
+          }
           if (!(await page.evaluate(() => Number(localStorage.getItem("infinity-match-best") || 0) > 0))) {
             localFailures.push("High score was not persisted to local storage.");
           }
