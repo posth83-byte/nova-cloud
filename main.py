@@ -106,6 +106,7 @@ BASE_DIR = Path(__file__).resolve().parent
 INDEX_FILE = BASE_DIR / "index.html"
 ARCADE_FILE = BASE_DIR / "arcade.html"
 INFINITY_MATCH_FILE = BASE_DIR / "infinity-match3.html"
+AQUA_WORLD_FILE = BASE_DIR / "aqua-world.html"
 PROJECTS_DIR = BASE_DIR / "projects"
 
 # Serve committed multi-file web projects (HTML/CSS/JS) as real static pages.
@@ -3906,6 +3907,13 @@ async def arcade_home():
     if not ARCADE_FILE.exists():
         raise HTTPException(status_code=404, detail="arcade.html kunde inte hittas.")
     return FileResponse(ARCADE_FILE, headers={"Cache-Control": "no-cache"})
+
+
+@app.get("/aqua-world")
+async def aqua_world_home():
+    if not AQUA_WORLD_FILE.exists():
+        raise HTTPException(status_code=404, detail="aqua-world.html kunde inte hittas.")
+    return FileResponse(AQUA_WORLD_FILE, headers={"Cache-Control": "no-cache"})
 
 
 @app.get("/infinity-match3")
