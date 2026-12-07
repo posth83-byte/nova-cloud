@@ -31,6 +31,7 @@ function collectHtml(directory) {
 }
 
 if (fs.existsSync(path.join(root, "arcade.html"))) entrypoints.push("/arcade.html");
+if (fs.existsSync(path.join(root, "infinity-match3.html"))) entrypoints.push("/infinity-match3.html");
 collectHtml(path.join(root, "projects"));
 if (projectEntrypoints.length === 0) {
   console.error("FAIL: no generated project entrypoints found; browser QA cannot pass.");
@@ -81,6 +82,48 @@ try {
         if (bodyTextLength === 0 && visibleCanvas === 0) localFailures.push("Page appears blank.");
         const dimensions = await page.evaluate(() => ({ viewport: document.documentElement.clientWidth, document: document.documentElement.scrollWidth }));
         if (dimensions.document > dimensions.viewport + 2) localFailures.push("Horizontal overflow: " + dimensions.document + "px > " + dimensions.viewport + "px.");
+
+        if (route === "/arcade.html") {
+          const matchCard = page.locator('a[href="/infinity-match3"]');
+          if (await matchCard.count() !== 1) localFailures.push("Arcade Hub does not expose the INFINITY MATCH game link.");
+          const mainSource = fs.readFileSync(path.join(root, "main.py"), "utf8");
+          if (!mainSource.includes('@app.get("/infinity-match3")') || !mainSource.includes("async def infinity_match_home")) {
+            localFailures.push("FastAPI route for INFINITY MATCH is missing.");
+          }
+        }
+
+        if (route === "/infinity-match3.html") {
+          await page.waitForFunction(() => document.querySelectorAll("#board .tile").length === 64, null, { timeout: 5000 });
+          const validMove = await page.evaluate(() => {
+            const board = document.querySelector("#board");
+            for (let i = 0; i < 64; i++) {
+              const r = Math.floor(i / 8), c = i % 8;
+              for (const [dr, dc] of [[0, 1], [1, 0]]) {
+                const rr = r + dr, cc = c + dc;
+                if (rr >= 8 || cc >= 8) continue;
+                const before = document.querySelector("#moves").textContent;
+                board.children[i].click();
+                board.children[rr * 8 + cc].click();
+                if (document.querySelector("#moves").textContent !== before) return true;
+              }
+            }
+            return false;
+          });
+          if (!validMove) localFailures.push("Match-3 board did not expose a legal adjacent swap.");
+          await page.waitForFunction(() => Number((document.querySelector("#score")?.textContent || "0").replace(/[^0-9]/g, "")) > 0, null, { timeout: 4000 });
+          if (await page.locator("#moves").innerText() !== "24") localFailures.push("A valid match did not consume exactly one move.");
+          await page.locator("#hint").click();
+          if (await page.locator("#board .tile.hint").count() === 0) localFailures.push("Hint did not highlight a legal move.");
+          await page.locator("#shuffle").click();
+          await page.locator("#hammer").click();
+          const beforeHammer = await page.locator("#score").innerText();
+          await page.locator("#board .tile").first().click();
+          await page.waitForFunction(previous => document.querySelector("#score")?.textContent !== previous, beforeHammer, { timeout: 4000 });
+          if (await page.locator("#board .tile").count() !== 64) localFailures.push("Board size changed after using the hammer power-up.");
+          if (!(await page.evaluate(() => Number(localStorage.getItem("infinity-match-best") || 0) > 0))) {
+            localFailures.push("High score was not persisted to local storage.");
+          }
+        }
 
         if (route === "/shopping-list/") {
           // Functional checks for the shopping list's core interactions on desktop and mobile.
