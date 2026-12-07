@@ -107,6 +107,14 @@ try {
             const canvas = document.querySelector("#tank");
             return canvas && canvas.width > 0 && canvas.height > 0 && document.querySelectorAll("#fishList .fish-row").length >= 3;
           }, null, { timeout: 5000 });
+          await page.waitForTimeout(500);
+          const renderedPixels = await page.locator("#tank").evaluate(canvas => {
+            const pixels = canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height).data;
+            let visible = 0;
+            for (let i = 3; i < pixels.length; i += 4) if (pixels[i] > 0) visible++;
+            return visible;
+          });
+          if (renderedPixels < 1000) localFailures.push("Aquarium canvas did not render visible scene pixels.");
           if (await page.locator("#coins").innerText() === "") localFailures.push("Aquarium coin balance is missing.");
           await page.locator("#feed").click();
           if (!(await page.locator("#actionNote").innerText()).toLowerCase().includes("mat")) localFailures.push("Feed action did not provide visible feedback.");
@@ -120,6 +128,9 @@ try {
           if (!(await page.locator("#modalTitle").innerText()).includes("Avel")) localFailures.push("Breeding and fry panel did not open.");
           await page.locator("#modalClose").click();
           if (await page.evaluate(() => localStorage.getItem("aquaworld-save")) === null) localFailures.push("Aquarium state was not saved to local storage.");
+          await page.reload();
+          await page.waitForFunction(() => document.querySelectorAll("#fishList .fish-row").length >= 3, null, { timeout: 5000 });
+          if (await page.evaluate(() => localStorage.getItem("aquaworld-save")) === null) localFailures.push("Aquarium save did not survive a browser reload.");
         }
 
         if (route === "/infinity-match3.html") {
