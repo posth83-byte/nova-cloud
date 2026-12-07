@@ -153,7 +153,7 @@ def main():
                 if completed.returncode:
                     raise RuntimeError(completed.stderr[-1200:])
 
-        with patch.object(engine, "search_commons_images", return_value=[]), patch.object(engine.edge_tts, "Communicate", LocalSpeechFixture):
+        with patch.object(engine, "search_commons_images_for_scenes", return_value=[]), patch.object(engine.edge_tts, "Communicate", LocalSpeechFixture):
             result = asyncio.run(engine._render_original_video(
                 "när kaffet tar slut precis när jobbet börjar", "original", "humor",
                 "9:16", "standard", uuid.uuid4().hex[:12]))
@@ -211,7 +211,7 @@ def main():
         }
         with (
             patch.object(engine, "research_wikipedia", return_value=factual_research),
-            patch.object(engine, "search_commons_images", return_value=[]),
+            patch.object(engine, "search_commons_images_for_scenes", return_value=[]),
             patch.object(engine.edge_tts, "Communicate", LocalSpeechFixture),
         ):
             factual_result = asyncio.run(engine._render_original_video(
