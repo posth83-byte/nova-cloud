@@ -1786,6 +1786,11 @@ async def trade_live_scheduler_loop():
                         "markets_scanned": result.get("markets_scanned"),
                         "candles_evaluated": result.get("candles_evaluated"),
                         "last_blocker": result.get("last_blocker"),
+                        "buying_enabled": result.get("buying_enabled"),
+                        "selling_enabled": result.get("selling_enabled"),
+                        "sell_only_mode": result.get("sell_only_mode"),
+                        "budget_available_eur": result.get("budget_available_eur"),
+                        "minimum_buy_budget_eur": result.get("minimum_buy_budget_eur"),
                         "actions": (result.get("actions") or [])[:20],
                     }
                     print(
