@@ -122,7 +122,11 @@ try {
           await page.locator("#modal").waitFor({ state: "visible", timeout: 3000 });
           if (!(await page.locator("#modalTitle").innerText()).includes("Fiskbutiken")) localFailures.push("Fish shop did not open.");
           if (await page.locator("#modalItems .shop-item").count() < 7) localFailures.push("Fish shop does not show all seven species.");
-          await page.locator("#modalClose").click();
+          const scalarItem = page.locator("#modalItems .shop-item").filter({ hasText: "Skalär" });
+          if (await scalarItem.count() !== 1) localFailures.push("Skalär is missing from the fish shop.");
+          else await scalarItem.locator("button").click();
+          if (await page.locator("#fishList").getByText("Skalär").count() !== 1) localFailures.push("Buying a Skalär did not add it to the aquarium.");
+          if (!(await page.locator("#fishList").getByText("Hälsa 100%").count())) localFailures.push("New fish did not receive initialized wellbeing values.");
           await page.locator("#breed").click();
           await page.locator("#modal").waitFor({ state: "visible", timeout: 3000 });
           if (!(await page.locator("#modalTitle").innerText()).includes("Avel")) localFailures.push("Breeding and fry panel did not open.");
