@@ -31,6 +31,7 @@ function collectHtml(directory) {
 }
 
 if (fs.existsSync(path.join(root, "arcade.html"))) entrypoints.push("/arcade.html");
+if (fs.existsSync(path.join(root, "aqua-world.html"))) entrypoints.push("/aqua-world.html");
 if (fs.existsSync(path.join(root, "infinity-match3.html"))) entrypoints.push("/infinity-match3.html");
 collectHtml(path.join(root, "projects"));
 if (projectEntrypoints.length === 0) {
@@ -90,6 +91,35 @@ try {
           if (!mainSource.includes('@app.get("/infinity-match3")') || !mainSource.includes("async def infinity_match_home")) {
             localFailures.push("FastAPI route for INFINITY MATCH is missing.");
           }
+        }
+
+        if (route === "/arcade.html") {
+          const aquaCard = page.locator('a[href="/aqua-world"]');
+          if (await aquaCard.count() !== 1) localFailures.push("Arcade Hub does not expose the AQUA WORLD game link.");
+          const mainSource = fs.readFileSync(path.join(root, "main.py"), "utf8");
+          if (!mainSource.includes('@app.get("/aqua-world")') || !mainSource.includes("async def aqua_world_home")) {
+            localFailures.push("FastAPI route for AQUA WORLD is missing.");
+          }
+        }
+
+        if (route === "/aqua-world.html") {
+          await page.waitForFunction(() => {
+            const canvas = document.querySelector("#tank");
+            return canvas && canvas.width > 0 && canvas.height > 0 && document.querySelectorAll("#fishList .species").length >= 3;
+          }, null, { timeout: 5000 });
+          if (await page.locator("#coins").innerText() === "") localFailures.push("Aquarium coin balance is missing.");
+          await page.locator("#feed").click();
+          if (!(await page.locator("#actionNote").innerText()).toLowerCase().includes("mat")) localFailures.push("Feed action did not provide visible feedback.");
+          await page.locator("#shop").click();
+          await page.locator("#modal").waitFor({ state: "visible", timeout: 3000 });
+          if (!(await page.locator("#modalTitle").innerText()).includes("Fiskbutiken")) localFailures.push("Fish shop did not open.");
+          if (await page.locator("#modalItems .shop-item").count() < 7) localFailures.push("Fish shop does not show all seven species.");
+          await page.locator("#modalClose").click();
+          await page.locator("#breed").click();
+          await page.locator("#modal").waitFor({ state: "visible", timeout: 3000 });
+          if (!(await page.locator("#modalTitle").innerText()).includes("Avel")) localFailures.push("Breeding and fry panel did not open.");
+          await page.locator("#modalClose").click();
+          if (await page.evaluate(() => localStorage.getItem("aquaworld-save")) === null) localFailures.push("Aquarium state was not saved to local storage.");
         }
 
         if (route === "/infinity-match3.html") {
