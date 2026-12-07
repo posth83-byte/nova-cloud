@@ -22,7 +22,9 @@ from trading.strategy import StrategyDataError, build_strategy_preview, fetch_eu
 from trading.worker import run_paper_tick
 from trading.opportunity_radar import rank_opportunities
 from trading.news_radar import build_news_radar
-from trading.live_worker import run_live_tick
+from trading.live_worker import (
+    run_live_tick, _minimum_buy_budget_eur, _market_is_monitorable,
+)
 from trading.live_scheduler import is_live_tick_due
 from trading.live_store import (
     LiveStoreError,
@@ -519,6 +521,44 @@ async def live_dashboard(request: Request, x_trade_dashboard_token: str | None =
         can_afford_minimum_order = (
             minimum_order_eur is not None and eur_balance >= minimum_order_eur
         )
+        # Match the live worker's actual new-entry eligibility: exclude held
+        # pairs, restricted assets, wide-spread markets and low-turnover pairs.
+        held_symbols = set(dict(state.get("positions") or {}).keys())
+        restricted_assets = {
+            str(asset).upper()
+            for asset in (state.get("worker") or {}).get("region_restricted_assets", [])
+        }
+        buy_markets = []
+        for row in markets:
+            try:
+                ask = Decimal(str(row.get("ask") or "0"))
+                bid = Decimal(str(row.get("bid") or "0"))
+                spread = Decimal(str(row.get("spread_pct") or "99"))
+                turnover = Decimal(str(row.get("volume_24h_quote_est") or "0"))
+            except (TypeError, ValueError, ArithmeticError):
+                continue
+            symbol = str(row.get("symbol") or "").upper()
+            base_asset = str(
+                row.get("base_asset") or symbol.split("/", 1)[0]
+            ).upper()
+            if (
+                not symbol or ask <= 0 or bid <= 0 or ask < bid
+                or base_asset in restricted_assets
+                or not _market_is_monitorable(spread, turnover, False)
+            ):
+                continue
+            buy_markets.append(row)
+        risk_settings = dict(state.get("risk") or {})
+        minimum_buy_budget_eur = _minimum_buy_budget_eur(
+            buy_markets,
+            held_symbols,
+            fee_rate=Decimal(str(risk_settings.get("fee_rate") or "0.004")),
+            slippage_rate=Decimal(str(risk_settings.get("slippage_rate") or "0.0015")),
+        )
+        cash_buy_blocked = (
+            minimum_buy_budget_eur is not None
+            and eur_balance < minimum_buy_budget_eur
+        )
         try:
             # Candidates remain watch-only until the exchange minimum is affordable.
             radar = rank_opportunities(
@@ -587,6 +627,17 @@ async def live_dashboard(request: Request, x_trade_dashboard_token: str | None =
                 "minimum_market_order_eur": str(minimum_order_eur) if minimum_order_eur is not None else None,
                 "minimum_market_order_sek": str((minimum_order_eur * rate).quantize(Decimal("0.01"))) if minimum_order_eur is not None else None,
                 "can_afford_minimum_order": can_afford_minimum_order,
+                "minimum_buy_budget_eur": (
+                    str(minimum_buy_budget_eur)
+                    if minimum_buy_budget_eur is not None else None
+                ),
+                "minimum_buy_budget_sek": (
+                    str((minimum_buy_budget_eur * rate).quantize(Decimal("0.01")))
+                    if minimum_buy_budget_eur is not None else None
+                ),
+                "can_afford_minimum_buy_budget": (
+                    not cash_buy_blocked if minimum_buy_budget_eur is not None else None
+                ),
                 "open_orders_count": account["open_orders_count"],
                 "valuation_complete": valuation["valuation_complete"],
                 "unpriced_assets": valuation["unpriced_assets"],
@@ -605,7 +656,10 @@ async def live_dashboard(request: Request, x_trade_dashboard_token: str | None =
                 "sell_only_mode": sell_only_mode,
                 "trading_mode": ("live_spot_sell_only" if orders_enabled and sell_only_mode else "live_spot" if orders_enabled else "disabled"),
                 "buy_blocked_reason": (
-                    "Tillgängligt EUR-saldo understiger minsta köporder inklusive avgifts- och prisreserv; befintliga innehav bevakas fortfarande för försäljning."
+                    (
+                        "Tillgängligt EUR-saldo understiger minsta köpbudget inklusive avgifts- och prisreserv ("
+                        + str(minimum_buy_budget_eur) + " EUR); befintliga innehav bevakas fortfarande för försäljning."
+                    )
                     if cash_buy_blocked else
                     "Säljläge aktivt – nya köp är avstängda."
                     if configured_sell_only_mode else
