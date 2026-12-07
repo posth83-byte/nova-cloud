@@ -40,7 +40,8 @@ main{max-width:1180px;margin:auto;padding:8px 18px 46px}.topline{display:flex;ju
 <div class="modal" id="modal"><div class="dialog"><h3 id="modalTitle">Fiskbutik</h3><p id="modalText">Välj nya invånare till ditt akvarium.</p><div id="modalItems"></div><button class="btn" style="width:100%;margin-top:13px" id="modalClose">Stäng</button></div></div><div class="toast" id="toast"></div>
 <script>
 (()=>{'use strict';
-const $=id=>document.getElementById(id);const canvas=$('tank'),ctx=canvas.getContext('2d');\nconst hero=new Image();hero.src='https://images.unsplash.com/photo-1691387747539-f681c5fa73d9?auto=format&fit=crop&fm=jpg&ixid=NHwxMjA3fDA%3D&ixlib=rb-4.1.0&q=85&w=2400';hero.decoding='async';
+const $=id=>document.getElementById(id);const canvas=$('tank'),ctx=canvas.getContext('2d');
+const hero=new Image();hero.src='https://images.unsplash.com/photo-1691387747539-f681c5fa73d9?auto=format&fit=crop&fm=jpg&ixid=NHwxMjA3fDA%3D&ixlib=rb-4.1.0&q=85&w=2400';hero.decoding='async';
 const defaults={coins:240,day:1,hour:8,temperature:25,quality:92,oxygen:88,clean:94,lights:true,xp:35,plants:6,lastFeed:0,fryBatches:[],fish:[{id:1,name:'Neontetra',count:6,color:'#39d8ef',size:13,school:true,speed:1.05},{id:2,name:'Guppy',count:3,color:'#ffb66d',size:17,speed:.8},{id:3,name:'Corydoras',count:2,color:'#c4b49a',size:19,bottom:true,speed:.55}]};
 let data;try{data={...defaults,...JSON.parse(localStorage.getItem('aquaworld-save')||'{}')};if(!Array.isArray(data.fish))data.fish=defaults.fish;if(!Array.isArray(data.fryBatches))data.fryBatches=[];data.fish.forEach(f=>{if(typeof f.hunger!=='number')f.hunger=82;if(typeof f.health!=='number')f.health=100;if(typeof f.stress!=='number')f.stress=8})}catch{data={...defaults,fish:defaults.fish.map(x=>({...x}))}}
 let fishes=[],bubbles=[],plants=[],rocks=[],food=[],frame=0,last=performance.now(),toastTimer;
