@@ -131,10 +131,23 @@ try {
           await page.locator("#breed").click();
           await page.locator("#modal").waitFor({ state: "visible", timeout: 3000 });
           if (!(await page.locator("#modalTitle").innerText()).includes("Avel")) localFailures.push("Breeding and fry panel did not open.");
-          await page.locator("#modalClose").click();
-          if (await page.evaluate(() => localStorage.getItem("aquaworld-save")) === null) localFailures.push("Aquarium state was not saved to local storage.");
+          const neonBreeding = page.locator("#modalItems .shop-item").filter({ hasText: "Neontetra" });
+          if (await neonBreeding.count() !== 1) localFailures.push("Eligible Neontetra breeding option is missing.");
+          else await neonBreeding.locator("button").click();
+          const breedingState = await page.evaluate(() => JSON.parse(localStorage.getItem("aquaworld-save") || "{}"));
+          if (!breedingState.breeding || breedingState.breeding.speciesId !== 1) localFailures.push("Starting breeding did not persist an active egg batch.");
+          if (!(await page.locator("#actionNote").innerText()).includes("Rom utvecklas")) localFailures.push("Active breeding countdown is not visible.");
+          // Move the persisted hatch deadline into the past to exercise the real hatch handler deterministically.
+          await page.evaluate(() => {
+            const state = JSON.parse(localStorage.getItem("aquaworld-save"));
+            state.breeding.hatchAt = Date.now() - 1;
+            localStorage.setItem("aquaworld-save", JSON.stringify(state));
+          });
           await page.reload();
-          await page.waitForFunction(() => document.querySelectorAll("#fishList .fish-row").length >= 3, null, { timeout: 5000 });
+          await page.waitForFunction(() => document.querySelector("#fishList")?.innerText.includes("4 yngel"), null, { timeout: 5000 });
+          const hatchedState = await page.evaluate(() => JSON.parse(localStorage.getItem("aquaworld-save") || "{}"));
+          if (hatchedState.breeding) localFailures.push("Hatched eggs were not cleared from the active breeding state.");
+          if (!hatchedState.fryBatches?.some(batch => batch.speciesId === 1 && batch.count === 4)) localFailures.push("Hatched fry batch was not persisted.");
           if (await page.evaluate(() => localStorage.getItem("aquaworld-save")) === null) localFailures.push("Aquarium save did not survive a browser reload.");
         }
 
