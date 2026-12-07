@@ -736,14 +736,9 @@ def run_live_tick() -> dict[str, Any]:
             "status": "running",
             "last_error": None,
             "last_drawdown_buy_blocked": False,
-            "last_buying_enabled": _buying_allowed(state) and not cash_buy_blocked,
+            "last_buying_enabled": _buying_allowed(state),
             "last_selling_enabled": True,
-            "sell_only_mode": (not _buying_allowed(state)) or cash_buy_blocked,
-            "last_cash_buy_blocked": cash_buy_blocked,
-            "last_minimum_buy_budget_eur": (
-                format(minimum_buy_budget_eur, "f")
-                if minimum_buy_budget_eur is not None else None
-            ),
+            "sell_only_mode": not _buying_allowed(state),
             "last_blocker": f"kraken_region_restricted_asset_skipped:{restricted_after_stop}",
             "region_restricted_assets": sorted(region_restricted_assets),
             "last_region_restriction": {
@@ -1432,9 +1427,14 @@ def run_live_tick() -> dict[str, Any]:
             "last_equity_sek": format(_round_money(equity), "f"),
             "last_drawdown_buy_blocked": False,
             "last_drawdown_pct": format(drawdown_pct * Decimal("100"), "f"),
-            "last_buying_enabled": _buying_allowed(state),
+            "last_buying_enabled": _buying_allowed(state) and not cash_buy_blocked,
             "last_selling_enabled": True,
-            "sell_only_mode": not _buying_allowed(state),
+            "sell_only_mode": (not _buying_allowed(state)) or cash_buy_blocked,
+            "last_cash_buy_blocked": cash_buy_blocked,
+            "last_minimum_buy_budget_eur": (
+                format(minimum_buy_budget_eur, "f")
+                if minimum_buy_budget_eur is not None else None
+            ),
             "last_exchange_holdings_reconciled": sorted(imported_holdings),
             "region_restricted_assets": sorted(region_restricted_assets),
         })
@@ -1449,7 +1449,11 @@ def run_live_tick() -> dict[str, Any]:
             "budget_available_eur": format(eur_balance, "f"),
             "last_blocker": last_blocker,
             "revision": revision, "orders_enabled": True,
-            "trading_mode": "live_spot",
+            "trading_mode": (
+                "live_spot_sell_only"
+                if (not _buying_allowed(state)) or cash_buy_blocked
+                else "live_spot"
+            ),
             "buying_enabled": _buying_allowed(state) and not cash_buy_blocked,
             "selling_enabled": True,
             "sell_only_mode": (not _buying_allowed(state)) or cash_buy_blocked,
