@@ -45,6 +45,48 @@ def main():
     with patch.object(video_assets, "_request_json", side_effect=RuntimeError("offline")):
         assert video_assets.search_commons_images("solenergi") == []
     print("PASS Commons license filtering, attribution extraction and offline fallback.")
+    test_scene_search_uses_english_visual_terms_and_topic_fallback()
+    test_scene_search_falls_back_to_topic_for_explainers()
+    print("PASS scene-aware English image search and topic fallback.")
+
+
+def test_scene_search_uses_english_visual_terms_and_topic_fallback():
+    calls = []
+    coffee = {
+        "title": "File:Coffee cup.jpg",
+        "image_url": "https://upload.wikimedia.org/coffee.jpg",
+        "page_url": "https://commons.wikimedia.org/wiki/File:Coffee_cup.jpg",
+        "license": "CC BY-SA 4.0",
+    }
+
+    def fake_search(query, limit=5):
+        calls.append(query)
+        if query == "coffee cup":
+            return [coffee]
+        return []
+
+    with patch.object(video_assets, "search_commons_images", side_effect=fake_search):
+        results = video_assets.search_commons_images_for_scenes(
+            "en rolig vardagsscen med kaffe", ["coffee", "phone"], "humor", limit=3
+        )
+    assert calls == ["coffee cup", "smartphone", "en rolig vardagsscen med kaffe"]
+    assert results == [coffee]
+
+
+def test_scene_search_falls_back_to_topic_for_explainers():
+    calls = []
+    topic_asset = {"image_url": "https://upload.wikimedia.org/topic.jpg"}
+
+    def fake_search(query, limit=5):
+        calls.append(query)
+        return [topic_asset] if query == "solenergi" else []
+
+    with patch.object(video_assets, "search_commons_images", side_effect=fake_search):
+        results = video_assets.search_commons_images_for_scenes(
+            "solenergi", ["work", "phone"], "explainer", limit=2
+        )
+    assert calls == ["solenergi", "office desk", "smartphone"]
+    assert results == [topic_asset]
 
 
 if __name__ == "__main__":

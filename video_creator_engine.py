@@ -21,7 +21,7 @@ import edge_tts
 import imageio_ffmpeg
 from fastapi import APIRouter, Form, HTTPException
 from fastapi.responses import FileResponse, StreamingResponse
-from video_assets import search_commons_images, download_commons_image
+from video_assets import search_commons_images_for_scenes, download_commons_image
 from video_storage import upload_file, open_stored_file, storage_self_test
 from video_research import research_wikipedia, build_explainer_beats
 from video_jobs import save_job_status, get_job_status, recover_pending_jobs
@@ -858,7 +858,10 @@ async def _render_original_video(topic, mode, video_type, aspect, duration_mode,
         scene_durations = _scene_durations(beats, audio_duration, video_type, duration_mode)
         clips = []
         attributions = []
-        visual_assets = search_commons_images(topic, limit=min(3, len(beats)))
+        visual_assets = search_commons_images_for_scenes(
+            topic, [kind for _, _, _, kind in beats], video_type,
+            limit=min(3, len(beats)),
+        )
         logger.info("NOVA_VIDEO_ASSETS_READY job=%s count=%s", job_id, len(visual_assets))
         for i, (heading, line, caption, kind) in enumerate(beats):
             scene_seconds = max(0.1, min(60.0, scene_durations[i]))
