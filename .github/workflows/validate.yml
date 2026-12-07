@@ -48,7 +48,7 @@ jobs:
               def handle_data(self, data):
                   if self.in_script:
                       self.parts.append(data)
-          for filename in ("index.html", "arcade.html"):
+          for filename in ("index.html", "arcade.html", "aqua-world.html"):
               parser = ScriptExtractor()
               parser.feed(Path(filename).read_text(encoding="utf-8"))
               if not parser.parts:
@@ -57,6 +57,7 @@ jobs:
           PY
           node --check /tmp/index.js
           node --check /tmp/arcade.js
+          node --check /tmp/aqua-world.js
       - name: Require complete generated project structure
         shell: bash
         run: |
@@ -143,6 +144,11 @@ jobs:
             sleep 1
           done
           grep -q "NEXORA" /tmp/nexora-page.html
+          curl --fail --silent http://127.0.0.1:8765/aqua-world >/tmp/aqua-world-page.html
+          grep -q "AQUA WORLD" /tmp/aqua-world-page.html
+          curl --fail --silent http://127.0.0.1:8765/arcade >/tmp/arcade-page.html
+          grep -q 'href="/aqua-world"' /tmp/arcade-page.html
+          echo "PASS AQUA WORLD FastAPI route and Arcade catalog link."
           curl --fail --silent http://127.0.0.1:8765/projects/nexora-store/style.css | grep -q "product-grid"
           curl --fail --silent http://127.0.0.1:8765/projects/nexora-store/app.js | grep -q "function renderProducts"
           echo "Checking live trend source..."
