@@ -3064,16 +3064,21 @@ function renderTradeDashboard(data){
  $("tradeRealizedPnl").textContent=(pnlIsPartial?"Delvis resultat · låsta/ovärderade innehav ej medräknade · ":"Totalt inkl. orealiserat · ")+"Realiserat: "+tradeNumber(realizedSek/fxRate,2)+" EUR · "+tradeSek(realizedSek);
  $("tradeUpdatedAt").textContent="Senast uppdaterad: "+tradeTime(data.updated_at)+" · Uppdateras automatiskt varje minut";
  const ordersEnabled=Boolean(data.orders_enabled??team.orders_enabled);
- $("tradeWorkerStatus").textContent=team.emergency_stop?"● NÖDSTOPP":ordersEnabled?"● LIVEORDER AKTIVA":team.live_enabled?"● LIVE PÅ · ORDER SPÄRRADE":"● LIVEHANDEL PAUSAD";
- $("tradeWorkerStatus").style.color=team.emergency_stop?"#ff8b8b":ordersEnabled?"#8ce9bc":"#ffca91";
+ const buyingEnabled=Boolean(team.buying_enabled??ordersEnabled);
+ const sellingEnabled=Boolean(team.selling_enabled??ordersEnabled);
+ const sellOnly=ordersEnabled&&(Boolean(team.sell_only_mode)||(!buyingEnabled&&sellingEnabled));
+ $("tradeWorkerStatus").textContent=team.emergency_stop?"● NÖDSTOPP":sellOnly?"● LIVE · ENDAST SÄLJ":ordersEnabled?"● LIVEORDER AKTIVA":team.live_enabled?"● LIVE PÅ · ORDER SPÄRRADE":"● LIVEHANDEL PAUSAD";
+ $("tradeWorkerStatus").style.color=team.emergency_stop?"#ff8b8b":sellOnly?"#ffca91":ordersEnabled?"#8ce9bc":"#ffca91";
  renderTradeAssets(account,positions,fxRate);renderTradePositions(positions,account.assets||[],fxRate,lockedResiduals);renderTradeHistory(team,account);renderTradeRadar(data.opportunities||[]);renderTradeNews(data.news_intelligence||{});
  const worker=team.worker||{},risk=team.risk||{};
  $("tradeSystemInfo").innerHTML=
   "<div>Senaste lyckade körning: <b>"+tradeEscape(tradeTime(worker.last_success_at))+"</b></div>"+
   "<div>Senaste fel: <b>"+tradeEscape(worker.last_error||"Inget rapporterat")+"</b></div>"+
+  "<div>Köp: <b>"+(buyingEnabled?"AKTIVA":"SPÄRRADE")+"</b> · Sälj: <b>"+(sellingEnabled?"AKTIV":"SPÄRRAD")+"</b> · "+(sellOnly?"SÄLJLÄGE":"NORMALT LÄGE")+"</div>"+
+  "<div>Orsak till köpstopp: <b>"+tradeEscape(team.buy_blocked_reason||"Ingen")+"</b></div>"+
   "<div>Liveorder: <b>"+(ordersEnabled?"AKTIVA":"SPÄRRADE")+"</b> · Servergrind: <b>"+(team.server_gate_enabled?"PÅ":"AV")+"</b></div>"+
   "<div>Bevakade marknader: <b>"+tradeEscape(worker.last_markets_found??"—")+"</b> · Köpbara efter filter: <b>"+tradeEscape(worker.last_markets_eligible??"—")+"</b></div>"+
-  "<div>Köpbar EUR-kassa: <b>"+tradeEscape(worker.last_budget_available_eur??account.available_eur??"—")+"</b> · Lägsta order: <b>"+tradeEscape(worker.last_minimum_order_eur??account.minimum_market_order_eur??"—")+" EUR</b></div>"+
+  "<div>Köpbar EUR-kassa: <b>"+tradeEscape(worker.last_budget_available_eur??account.available_eur??"—")+"</b> · Minsta köpbudget inkl. avgifter: <b>"+tradeEscape(account.minimum_buy_budget_eur??"—")+" EUR</b></div>"+
   "<div>Senaste handelsblockerare: <b>"+tradeEscape(worker.last_blocker||"Ingen blockerare rapporterad")+"</b></div>"+
   "<div>Öppna Kraken-order: <b>"+tradeEscape(account.open_orders_count??"—")+"</b></div>"+
   "<div>Max samtidiga innehav: <b>"+tradeEscape(risk.max_open_positions??"—")+"</b></div>"+
