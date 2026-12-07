@@ -13,9 +13,9 @@ from pathlib import Path
 from PIL import Image
 
 API = "https://commons.wikimedia.org/w/api.php"
-USER_AGENT = "NOVACloudVideoStudio/1.0 (free educational video renderer)"
+USER_AGENT = "NOVACloudVideoStudio/1.1 (+https://nova-cloud-c4t9.onrender.com/; free educational video renderer)"
 MAX_IMAGE_BYTES = 12 * 1024 * 1024
-ALLOWED_LICENSE = re.compile(r"^(?:CC0|Public domain|CC BY(?:-SA)?(?: 2\.0| 3\.0| 4\.0)?)$", re.I)
+ALLOWED_LICENSE = re.compile(r"^(?:CC0(?: 1\.0)?|Public domain|CC BY(?:-SA)?(?: \d+(?:\.\d+)?)?)$", re.I)
 
 
 def _request_json(params):
@@ -66,8 +66,16 @@ def search_commons_images(query, limit=5):
             })
             if len(results) >= limit:
                 break
+        print(
+            f"NOVA_VIDEO_ASSET_SEARCH query={clean!r} "
+            f"candidates={len(pages)} licensed={len(results)}"
+        )
         return results
-    except Exception:
+    except Exception as error:
+        print(
+            f"NOVA_VIDEO_ASSET_SEARCH_FAILED query={clean!r} "
+            f"error={type(error).__name__}:{str(error)[:160]}"
+        )
         return []
 
 

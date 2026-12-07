@@ -35,13 +35,23 @@ def main():
             "thumburl": "https://upload.wikimedia.org/no-derivatives.jpg",
             "extmetadata": {"LicenseShortName": {"value": "CC BY-ND 4.0"}},
         }]},
+        "6": {"title": "File:Older share-alike.jpg", "imageinfo": [{
+            "thumburl": "https://upload.wikimedia.org/older-share-alike.jpg",
+            "extmetadata": {"LicenseShortName": {"value": "CC BY-SA 2.5"}},
+        }]},
+        "7": {"title": "File:Older attribution.jpg", "imageinfo": [{
+            "thumburl": "https://upload.wikimedia.org/older-attribution.jpg",
+            "extmetadata": {"LicenseShortName": {"value": "CC BY 2.5"}},
+        }]},
     }}}
     with patch.object(video_assets, "_request_json", return_value=payload):
         assets = video_assets.search_commons_images("solenergi", limit=5)
-    assert len(assets) == 2, assets
+    assert len(assets) == 4, assets
     assert assets[0]["license"] == "CC BY-SA 4.0"
     assert assets[0]["artist"] == "Example Photographer"
     assert assets[1]["license"] == "Public domain"
+    assert assets[2]["license"] == "CC BY-SA 2.5"
+    assert assets[3]["license"] == "CC BY 2.5"
     with patch.object(video_assets, "_request_json", side_effect=RuntimeError("offline")):
         assert video_assets.search_commons_images("solenergi") == []
     print("PASS Commons license filtering, attribution extraction and offline fallback.")
