@@ -1446,6 +1446,10 @@ def run_live_tick() -> dict[str, Any]:
             "markets_scanned": markets_scanned,
             "candles_evaluated": evaluated, "actions": actions,
             "minimum_order_eur": format(minimum_order_eur, "f") if minimum_order_eur is not None else None,
+            "minimum_buy_budget_eur": (
+                format(minimum_buy_budget_eur, "f")
+                if minimum_buy_budget_eur is not None else None
+            ),
             "budget_available_eur": format(eur_balance, "f"),
             "last_blocker": last_blocker,
             "revision": revision, "orders_enabled": True,
