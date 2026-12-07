@@ -128,6 +128,31 @@ try {
           const scalarRow = page.locator("#fishList .fish-row").filter({ hasText: "Skalär" });
           if (await scalarRow.count() !== 1) localFailures.push("Buying a Skalär did not add it to the aquarium.");
           else if (!(await scalarRow.innerText()).includes("Hälsa 100%")) localFailures.push("New fish did not receive initialized wellbeing values.");
+          const plantsBefore = Number(await page.locator("#plantCount").innerText());
+          const coinsBeforePlant = Number(await page.locator("#coins").innerText());
+          await page.locator("#decorate").click();
+          await page.locator("#modal").waitFor({ state: "visible", timeout: 3000 });
+          const javaFern = page.locator("#modalItems .shop-item").filter({ hasText: "Javaormbunke" });
+          if (await javaFern.count() !== 1) localFailures.push("Java fern is missing from the plant shop.");
+          else await javaFern.locator("button").click();
+          if (Number(await page.locator("#plantCount").innerText()) !== plantsBefore + 1) localFailures.push("Buying a Java fern did not increase the plant count.");
+          if (Number(await page.locator("#coins").innerText()) !== coinsBeforePlant - 25) localFailures.push("Plant purchase did not deduct the correct coin amount.");
+          // Force weak water values, then verify both care actions restore the ecosystem.
+          await page.evaluate(() => {
+            const state = JSON.parse(localStorage.getItem("aquaworld-save"));
+            state.quality = 50;
+            state.oxygen = 45;
+            state.clean = 40;
+            localStorage.setItem("aquaworld-save", JSON.stringify(state));
+          });
+          await page.reload();
+          await page.locator("#water").click();
+          await page.locator("#water").click();
+          const waterState = await page.evaluate(() => JSON.parse(localStorage.getItem("aquaworld-save") || "{}"));
+          if (waterState.quality < 94 || waterState.oxygen < 61 || waterState.clean < 60) localFailures.push("Water changes did not restore the expected water parameters.");
+          await page.locator("#filter").click();
+          const filterState = await page.evaluate(() => JSON.parse(localStorage.getItem("aquaworld-save") || "{}"));
+          if (filterState.quality < 100 || filterState.clean < 94) localFailures.push("Filter cleaning did not restore cleanliness and water quality.");
           await page.locator("#breed").click();
           await page.locator("#modal").waitFor({ state: "visible", timeout: 3000 });
           if (!(await page.locator("#modalTitle").innerText()).includes("Avel")) localFailures.push("Breeding and fry panel did not open.");
