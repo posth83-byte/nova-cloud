@@ -105,7 +105,7 @@ try {
         if (route === "/aqua-world.html") {
           await page.waitForFunction(() => {
             const canvas = document.querySelector("#tank");
-            return canvas && canvas.width > 0 && canvas.height > 0 && document.querySelectorAll("#fishList .species").length >= 3;
+            return canvas && canvas.width > 0 && canvas.height > 0 && document.querySelectorAll("#fishList .fish-row").length >= 3;
           }, null, { timeout: 5000 });
           if (await page.locator("#coins").innerText() === "") localFailures.push("Aquarium coin balance is missing.");
           await page.locator("#feed").click();
