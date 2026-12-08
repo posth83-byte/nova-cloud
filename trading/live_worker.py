@@ -336,6 +336,75 @@ def _sell_spread_allowed(
     return spread_pct <= MAX_SELL_SPREAD_PCT
 
 
+def _position_exit_diagnostic(
+    position: dict[str, Any],
+    market: dict[str, Any],
+    *,
+    eur_sek: Decimal,
+    fee_rate: Decimal,
+    now: datetime,
+    cross_down: bool,
+    momentum_exit: bool,
+    take_profit_exit: bool,
+    risk_exit: bool,
+) -> dict[str, Any]:
+    """Explain why a held position is or is not currently eligible for an exit."""
+    try:
+        quantity = _d(position.get("quantity") or "0")
+        basis_per_unit = _d(position.get("cost_basis_sek") or "0")
+        bid = _d(market.get("bid") or "0")
+        spread = _d(market.get("spread_pct") or "0")
+        fee = _d(fee_rate)
+        opened = datetime.fromisoformat(str(position.get("opened_at") or ""))
+        if opened.tzinfo is None:
+            opened = opened.replace(tzinfo=timezone.utc)
+        current = now if now.tzinfo else now.replace(tzinfo=timezone.utc)
+        age_minutes = max(0.0, (current - opened).total_seconds() / 60.0)
+        cost_sek = quantity * basis_per_unit
+        conservative_net_sek = (
+            quantity * bid * eur_sek
+            * (Decimal("1") - SELL_IOC_PRICE_BUFFER)
+            * (Decimal("1") - fee)
+        )
+        net_pnl_sek = conservative_net_sek - cost_sek
+        target_sek = max(Decimal("1.00"), cost_sek * Decimal("0.004"))
+        spread_ok = _sell_spread_allowed(
+            spread, profitable_exit=take_profit_exit
+        )
+        if take_profit_exit:
+            decision = "take_profit_ready" if spread_ok else "take_profit_waiting_for_spread"
+        elif risk_exit:
+            decision = "confirmed_risk_exit_ready" if spread_ok else "risk_exit_waiting_for_spread"
+        elif age_minutes < 15.0:
+            decision = "minimum_hold_period"
+        elif net_pnl_sek < target_sek:
+            decision = "net_profit_target_not_reached"
+        elif not (cross_down or momentum_exit):
+            decision = "no_bearish_exit_confirmation"
+        else:
+            decision = "risk_exit_threshold_not_reached"
+        return {
+            "symbol": str(market.get("symbol") or ""),
+            "checked_at": now.isoformat(),
+            "age_minutes": round(age_minutes, 1),
+            "conservative_net_pnl_sek": format(_round_money(net_pnl_sek), "f"),
+            "required_net_profit_sek": format(_round_money(target_sek), "f"),
+            "spread_pct": format(spread, "f"),
+            "cross_down": bool(cross_down),
+            "momentum_exit": bool(momentum_exit),
+            "take_profit_ready": bool(take_profit_exit),
+            "risk_exit_ready": bool(risk_exit),
+            "spread_allowed": bool(spread_ok),
+            "decision": decision,
+        }
+    except (KeyError, TypeError, ValueError, ArithmeticError, LiveWorkerError):
+        return {
+            "symbol": str(market.get("symbol") or ""),
+            "checked_at": now.isoformat(),
+            "decision": "exit_diagnostics_unavailable",
+        }
+
+
 def _acquire_lease(
     state: dict[str, Any], revision: int, now: datetime
 ) -> tuple[dict[str, Any], int, str | None]:
@@ -1025,6 +1094,7 @@ def run_live_tick() -> dict[str, Any]:
         evaluated = 0
         markets_scanned = 0
         actions: list[dict[str, Any]] = []
+        exit_checks: list[dict[str, Any]] = []
         order_sent = False
 
         # Existing holdings are checked first for exits; then the highest
@@ -1086,6 +1156,17 @@ def run_live_tick() -> dict[str, Any]:
                 max_loss_pct=0.10,
                 sell_price_buffer_pct=float(SELL_IOC_PRICE_BUFFER),
             )
+            if position:
+                exit_checks.append(_position_exit_diagnostic(
+                    position, market,
+                    eur_sek=rate,
+                    fee_rate=_d(risk.get("fee_rate") or "0.004"),
+                    now=now,
+                    cross_down=cross_down,
+                    momentum_exit=momentum_exit,
+                    take_profit_exit=take_profit_exit,
+                    risk_exit=risk_exit,
+                ))
             side = (
                 "sell" if position and (take_profit_exit or risk_exit)
                 else "buy" if not position and _momentum_entry_signal(
@@ -1424,6 +1505,8 @@ def run_live_tick() -> dict[str, Any]:
             "processed_candles": dict(list(processed.items())[-100:]),
             "market_scan_at": dict(list(market_scan_at.items())[-150:]),
             "last_actions": actions[-MAX_WATCHLIST:],
+            "last_position_exit_checks": exit_checks[-MAX_OPEN_POSITIONS:],
+            "last_position_exit_checks_at": now.isoformat() if exit_checks else worker.get("last_position_exit_checks_at"),
             "last_equity_sek": format(_round_money(equity), "f"),
             "last_drawdown_buy_blocked": False,
             "last_drawdown_pct": format(drawdown_pct * Decimal("100"), "f"),
