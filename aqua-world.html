@@ -51,8 +51,9 @@ function toast(s){$('toast').textContent=s;$('toast').classList.add('show');clea
 function seedScene(){fishes=[];data.fish.forEach((sp,si)=>{for(let i=0;i<sp.count;i++)fishes.push({species:Math.max(0,(sp.id||si+1)-1),x:rand(100,900),y:sp.bottom?rand(535,585):rand(145,490),phase:rand(0,7),speed:sp.speed*rand(.75,1.25),dir:Math.random()<.5?-1:1,scale:rand(.88,1.12),vx:rand(-.35,.35),vy:rand(-.12,.12),schoolOffset:rand(-1,1)})});bubbles=Array.from({length:36},()=>({x:rand(20,980),y:rand(50,630),r:rand(1.5,5),v:rand(.35,1.25),a:rand(.2,.6)}));plants=Array.from({length:data.plants},(_,i)=>({x:rand(20,970),h:rand(65,150),lean:rand(-.4,.4),phase:rand(0,6)}));rocks=Array.from({length:9},(_,i)=>({x:rand(15,970),w:rand(25,85),h:rand(16,44)}))}
 function fit(){const r=canvas.getBoundingClientRect();const dpr=Math.min(devicePixelRatio||1,2);canvas.width=Math.round(r.width*dpr);canvas.height=Math.round(r.height*dpr);ctx.setTransform(canvas.width/1000,0,0,canvas.height/640,0,0)}
 function pathFish(x,y,scale,color,dir,phase,species){
-ctx.save();ctx.translate(x,y);ctx.scale(dir*scale,scale);const breath=1+Math.sin(phase*.72)*.012;ctx.scale(breath,1+Math.sin(phase*.72)*.018);
-const wag=Math.sin(phase*1.35),tailWag=wag*5,finPulse=Math.sin(phase*.72)*1.5;
+const bodyWave=Math.sin(phase*1.15)*.025;
+ctx.save();ctx.translate(x,y);ctx.rotate(bodyWave);ctx.scale(dir*scale,scale);const breath=1+Math.sin(phase*.72)*.012;ctx.scale(breath,1+Math.sin(phase*.72)*.018);
+const wag=Math.sin(phase*1.35),tailWag=wag*5,finPulse=Math.sin(phase*1.85)*3.2;
 const bodyGrad=ctx.createLinearGradient(0,-18,0,18);
 bodyGrad.addColorStop(0,'#f8ffff');bodyGrad.addColorStop(.12,color);bodyGrad.addColorStop(.48,color);bodyGrad.addColorStop(.78,'#52717a');bodyGrad.addColorStop(1,'#102b35');
 const fin=(points,fill,alpha=.72)=>{ctx.save();ctx.globalAlpha=alpha;ctx.fillStyle=fill;ctx.beginPath();points();ctx.closePath();ctx.fill();ctx.strokeStyle='rgba(235,255,255,.42)';ctx.lineWidth=.65;ctx.stroke();ctx.restore()};
@@ -74,8 +75,8 @@ if(species===1){
 ctx.save();ctx.strokeStyle='rgba(236,255,252,.34)';ctx.lineWidth=.65;
 for(let ray=0;ray<7;ray++){const u=(ray+1)/8;ctx.beginPath();ctx.moveTo(-17,0);ctx.quadraticCurveTo(-25,-8+u*16+tailWag*.35,-31,-13+u*26+tailWag);ctx.stroke()}
 ctx.restore();
-fin(()=>{ctx.moveTo(-5,bodyTop+2);ctx.quadraticCurveTo(2,-23*tall,12,-10);ctx.quadraticCurveTo(5,-7,-5,bodyTop+2)},'#b9e8e4',.52);
-fin(()=>{ctx.moveTo(-2,bodyBottom-1);ctx.quadraticCurveTo(7,22*tall+finPulse,14,bodyBottom-2);ctx.quadraticCurveTo(5,bodyBottom+2,-2,bodyBottom-1)},color,.55);
+fin(()=>{ctx.moveTo(-5,bodyTop+2);ctx.quadraticCurveTo(2,-23*tall+finPulse*.45,12,-10);ctx.quadraticCurveTo(5,-7,-5,bodyTop+2)},'#b9e8e4',.52);
+fin(()=>{ctx.moveTo(-2,bodyBottom-1);ctx.quadraticCurveTo(7,22*tall+finPulse,14,bodyBottom-2+finPulse*.2);ctx.quadraticCurveTo(5,bodyBottom+2,-2,bodyBottom-1)},color,.55);
 // Species silhouettes: long triangular angelfish fins, rounded discus profile and flowing betta veils.
 if(species===3){fin(()=>{ctx.moveTo(-11,-9);ctx.quadraticCurveTo(-7,-28,3,-39);ctx.quadraticCurveTo(6,-23,9,-11)},'#d9c18b',.72);fin(()=>{ctx.moveTo(-9,9);ctx.quadraticCurveTo(-5,28,5,39);ctx.quadraticCurveTo(9,22,12,10)},'#c9ad78',.62);}
 if(species===4){fin(()=>{ctx.moveTo(-8,-12);ctx.quadraticCurveTo(-2,-18,8,-12);ctx.quadraticCurveTo(1,-9,-8,-12)},'#f4b39b',.5);}
@@ -97,7 +98,18 @@ ctx.fillStyle=sheen;ctx.beginPath();ctx.ellipse(1,0,18,13,0,0,Math.PI*2);ctx.fil
 if(species===0){ctx.save();ctx.shadowColor='#36e9ff';ctx.shadowBlur=5;ctx.strokeStyle='#55f1ff';ctx.lineWidth=2.8;ctx.beginPath();ctx.moveTo(-12,-2);ctx.quadraticCurveTo(2,-7,15,-2);ctx.stroke();ctx.strokeStyle='#e84b83';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(-11,3);ctx.quadraticCurveTo(0,8,11,4);ctx.stroke();ctx.restore()}
 if(species===1||species===6){ctx.globalAlpha=.6;ctx.fillStyle=species===1?'#f7d56d':'#fff0bd';for(let i=-9;i<13;i+=4){ctx.beginPath();ctx.ellipse(i,Math.sin(i)*2,1.3,2.1,0,0,Math.PI*2);ctx.fill()}ctx.globalAlpha=1}
 if(species===2){ctx.strokeStyle='rgba(245,225,192,.65)';ctx.lineWidth=.9;for(let i=-9;i<12;i+=4){ctx.beginPath();ctx.moveTo(i,-7);ctx.quadraticCurveTo(i+4,0,i,7);ctx.stroke()}ctx.fillStyle='#b8a58d';ctx.beginPath();ctx.ellipse(-4,0,7,8,0,0,Math.PI*2);ctx.fill()}
-if(species===3||species===4){ctx.strokeStyle='rgba(255,249,226,.75)';ctx.lineWidth=1.5;for(let i=-8;i<=9;i+=4){ctx.beginPath();ctx.moveTo(i,-11);ctx.lineTo(i+2,11);ctx.stroke()}ctx.fillStyle='rgba(31,48,53,.28)';ctx.beginPath();ctx.ellipse(1,0,12,9,0,0,Math.PI*2);ctx.fill()}
+if(species===3){
+ // Angelfish: narrow vertical bars continue over the flank and soften at the belly.
+ ctx.save();ctx.lineCap='round';
+ for(let i=-10;i<=11;i+=5){ctx.strokeStyle='rgba(35,42,38,.58)';ctx.lineWidth=2.1;ctx.beginPath();ctx.moveTo(i-1,-14);ctx.bezierCurveTo(i-4,-6,i+3,5,i,14);ctx.stroke();ctx.strokeStyle='rgba(255,245,216,.22)';ctx.lineWidth=.65;ctx.beginPath();ctx.moveTo(i+1,-12);ctx.quadraticCurveTo(i-1,0,i+2,11);ctx.stroke()}
+ ctx.restore();
+}else if(species===4){
+ // Discus: fine turquoise and warm-red curved striations follow the round body.
+ ctx.save();ctx.lineCap='round';
+ for(let i=-12;i<=12;i+=3){const bend=i*.24;ctx.strokeStyle=i%2?'rgba(75,224,205,.52)':'rgba(238,117,105,.43)';ctx.lineWidth=i%3===0?1.15:.7;ctx.beginPath();ctx.moveTo(i,-14);ctx.bezierCurveTo(i-5+bend,-6,i+5+bend,6,i+1,14);ctx.stroke()}
+ ctx.strokeStyle='rgba(255,245,220,.48)';ctx.lineWidth=.7;ctx.beginPath();ctx.arc(1,0,13,-1.15,1.15);ctx.stroke();ctx.restore();
+ ctx.fillStyle='rgba(31,48,53,.22)';ctx.beginPath();ctx.ellipse(1,0,12,9,0,0,Math.PI*2);ctx.fill();
+}
 if(species===5){ctx.globalAlpha=.3;ctx.fillStyle='#fff0fb';for(let i=-8;i<12;i+=5){ctx.beginPath();ctx.arc(i,Math.sin(i)*5,1.2,0,Math.PI*2);ctx.fill()}ctx.globalAlpha=1}
 if(species===6){ctx.fillStyle='#f9b15f';ctx.globalAlpha=.8;ctx.beginPath();ctx.ellipse(0,0,8,5,0,0,Math.PI*2);ctx.fill();ctx.globalAlpha=1}
 ctx.restore();
@@ -106,7 +118,7 @@ ctx.save();ctx.beginPath();ctx.ellipse(1,0,16,10,0,0,Math.PI*2);ctx.clip();ctx.s
 for(let row=-2;row<=2;row++){for(let col=-4;col<=4;col++){const sx=col*4+(row%2)*2,sy=row*4;ctx.beginPath();ctx.arc(sx,sy,3.2,.12,Math.PI-.12);ctx.stroke()}}
 ctx.restore();
 // Pectoral fin and gill plate.
-fin(()=>{ctx.moveTo(2,-3);ctx.quadraticCurveTo(-5,4,1,11);ctx.quadraticCurveTo(8,7,7,0)},'#e7f8ef',.34);
+fin(()=>{ctx.moveTo(2,-3);ctx.quadraticCurveTo(-5+finPulse*.2,4,1+finPulse*.35,11);ctx.quadraticCurveTo(8+finPulse*.25,7,7,0)},'#e7f8ef',.34);
 ctx.save();ctx.strokeStyle='rgba(247,255,245,.28)';ctx.lineWidth=.55;
 for(let ray=0;ray<4;ray++){const u=(ray+1)/5;ctx.beginPath();ctx.moveTo(3,-1);ctx.quadraticCurveTo(1+u*3,3+u*3,1+u*6,10-u*2+finPulse*.2);ctx.stroke()}
 ctx.restore();
@@ -114,7 +126,7 @@ ctx.strokeStyle='rgba(10,35,43,.6)';ctx.lineWidth=1.05;ctx.beginPath();ctx.arc(7
 if(species===2){
  // Corydoras barbels and subtle armored side plates.
  ctx.save();ctx.strokeStyle='rgba(238,226,199,.72)';ctx.lineWidth=.8;
- ctx.beginPath();ctx.moveTo(17,4);ctx.quadraticCurveTo(22,8,25,9);ctx.moveTo(17,5);ctx.quadraticCurveTo(22,12,24,13);ctx.stroke();
+ ctx.beginPath();ctx.moveTo(17,4);ctx.quadraticCurveTo(22,8+finPulse*.15,25,9+finPulse*.2);ctx.moveTo(17,5);ctx.quadraticCurveTo(22,12+finPulse*.2,24,13+finPulse*.2);ctx.stroke();
  ctx.strokeStyle='rgba(245,231,201,.24)';for(let plate=-1;plate<=1;plate++){ctx.beginPath();ctx.arc(-5+plate*6,0,5.5,-1.1,1.1);ctx.stroke()}ctx.restore();
 }
 ctx.fillStyle='rgba(4,24,34,.5)';ctx.beginPath();ctx.arc(14,0,2.1,0,Math.PI*2);ctx.fill();
