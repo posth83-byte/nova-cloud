@@ -795,6 +795,38 @@ class LiveWorkerTests(unittest.TestCase):
         execute.assert_not_called()
 
 
+    def test_position_exit_diagnostic_explains_profit_and_hold_blockers(self):
+        now = live_worker.datetime(2026, 12, 8, 12, 0, tzinfo=live_worker.timezone.utc)
+        market = {
+            "symbol": "ETH/EUR", "bid": "3000", "spread_pct": "0.10",
+        }
+        young_position = {
+            "quantity": "0.01", "cost_basis_sek": "33000",
+            "opened_at": (now - live_worker.timedelta(minutes=5)).isoformat(),
+        }
+        young = live_worker._position_exit_diagnostic(
+            young_position, market, eur_sek=live_worker.Decimal("11"),
+            fee_rate=live_worker.Decimal("0.004"), now=now,
+            cross_down=False, momentum_exit=False,
+            take_profit_exit=False, risk_exit=False,
+        )
+        self.assertEqual(young["decision"], "minimum_hold_period")
+        self.assertGreaterEqual(young["age_minutes"], 0)
+
+        mature_position = {
+            "quantity": "0.01", "cost_basis_sek": "33000",
+            "opened_at": (now - live_worker.timedelta(minutes=30)).isoformat(),
+        }
+        mature = live_worker._position_exit_diagnostic(
+            mature_position, market, eur_sek=live_worker.Decimal("11"),
+            fee_rate=live_worker.Decimal("0.004"), now=now,
+            cross_down=False, momentum_exit=False,
+            take_profit_exit=False, risk_exit=False,
+        )
+        self.assertEqual(mature["decision"], "net_profit_target_not_reached")
+        self.assertIn("conservative_net_pnl_sek", mature)
+        self.assertIn("required_net_profit_sek", mature)
+
     def test_live_watchlist_keeps_fast_lane_and_scans_oldest_markets_first(self):
         candidates = [
             {"symbol": f"COIN{i}/EUR"} for i in range(8)
