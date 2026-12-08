@@ -22,6 +22,7 @@ from trading.strategy import StrategyDataError, build_strategy_preview, fetch_eu
 from trading.worker import run_paper_tick
 from trading.opportunity_radar import rank_opportunities
 from trading.news_radar import build_news_radar
+from trading.news_context import enrich_opportunities_with_news
 from trading.live_worker import (
     run_live_tick, _minimum_buy_budget_eur, _market_is_monitorable,
 )
@@ -575,6 +576,12 @@ async def live_dashboard(request: Request, x_trade_dashboard_token: str | None =
         except Exception as exc:
             news_radar = {"status": "unavailable", "items": []}
             dashboard_warnings.append("Nyhetsradarn tillfälligt otillgänglig: " + type(exc).__name__)
+        try:
+            radar["candidates"] = enrich_opportunities_with_news(
+                radar.get("candidates", []), news_radar
+            )
+        except Exception as exc:
+            dashboard_warnings.append("Nyhetskontext tillfälligt otillgänglig: " + type(exc).__name__)
         try:
             intents = list_recent_order_intents(30)
         except Exception as exc:
