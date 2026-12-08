@@ -51,8 +51,9 @@ function toast(s){$('toast').textContent=s;$('toast').classList.add('show');clea
 function seedScene(){fishes=[];data.fish.forEach((sp,si)=>{for(let i=0;i<sp.count;i++)fishes.push({species:Math.max(0,(sp.id||si+1)-1),x:rand(100,900),y:sp.bottom?rand(535,585):rand(145,490),phase:rand(0,7),speed:sp.speed*rand(.75,1.25),dir:Math.random()<.5?-1:1,scale:rand(.88,1.12),vx:rand(-.35,.35),vy:rand(-.12,.12),schoolOffset:rand(-1,1)})});bubbles=Array.from({length:36},()=>({x:rand(20,980),y:rand(50,630),r:rand(1.5,5),v:rand(.35,1.25),a:rand(.2,.6)}));plants=Array.from({length:data.plants},(_,i)=>({x:rand(20,970),h:rand(65,150),lean:rand(-.4,.4),phase:rand(0,6)}));rocks=Array.from({length:9},(_,i)=>({x:rand(15,970),w:rand(25,85),h:rand(16,44)}))}
 function fit(){const r=canvas.getBoundingClientRect();const dpr=Math.min(devicePixelRatio||1,2);canvas.width=Math.round(r.width*dpr);canvas.height=Math.round(r.height*dpr);ctx.setTransform(canvas.width/1000,0,0,canvas.height/640,0,0)}
 function pathFish(x,y,scale,color,dir,phase,species){
+const bodyWave=Math.sin(phase*1.15)*.025;
 ctx.save();ctx.translate(x,y);ctx.rotate(bodyWave);ctx.scale(dir*scale,scale);const breath=1+Math.sin(phase*.72)*.012;ctx.scale(breath,1+Math.sin(phase*.72)*.018);
-const wag=Math.sin(phase*1.35),tailWag=wag*5,finPulse=Math.sin(phase*1.85)*3.2,bodyWave=Math.sin(phase*1.15)*.025;
+const wag=Math.sin(phase*1.35),tailWag=wag*5,finPulse=Math.sin(phase*1.85)*3.2;
 const bodyGrad=ctx.createLinearGradient(0,-18,0,18);
 bodyGrad.addColorStop(0,'#f8ffff');bodyGrad.addColorStop(.12,color);bodyGrad.addColorStop(.48,color);bodyGrad.addColorStop(.78,'#52717a');bodyGrad.addColorStop(1,'#102b35');
 const fin=(points,fill,alpha=.72)=>{ctx.save();ctx.globalAlpha=alpha;ctx.fillStyle=fill;ctx.beginPath();points();ctx.closePath();ctx.fill();ctx.strokeStyle='rgba(235,255,255,.42)';ctx.lineWidth=.65;ctx.stroke();ctx.restore()};
