@@ -47,7 +47,7 @@ def enrich_opportunities_with_news(
         net = positive - negative
         if not relevant:
             label = "no_recent_news"
-        elif abs(net) < 0.25:
+        elif abs(net) <= 0.25:
             label = "mixed_or_unclear"
         elif net > 0:
             label = "positive_context"
