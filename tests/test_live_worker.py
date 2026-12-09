@@ -89,6 +89,31 @@ class LiveWorkerTests(unittest.TestCase):
         ))
         self.assertFalse(live_worker._loss_reentry_cooldown_active(state, "ETH/EUR", now))
 
+    def test_profitable_full_exit_sets_short_reentry_cooldown(self):
+        self.state["cash_sek"] = "100.00"
+        self.state["positions"] = {
+            "ETH/EUR": {
+                "quantity": "2", "cost_basis_sek": "50",
+                "base_asset": "ETH",
+            }
+        }
+        intent = {
+            "client_order_id": "c" * 32,
+            "pair_symbol": "ETH/EUR",
+            "side": "sell",
+            "updated_at": "2026-12-04T12:00:00+00:00",
+            "exchange_result": {
+                "vol_exec": "2", "cost": "12", "fee": "0.05",
+            },
+        }
+        updated = live_worker._apply_intent_fill(self.state, intent, Decimal("11"))
+        self.assertEqual(
+            updated["symbol_reentry_cooldowns"]["ETH/EUR"],
+            "2026-12-04T12:20:00+00:00",
+        )
+        self.assertFalse(updated.get("symbol_loss_cooldowns"))
+        self.assertGreater(Decimal(updated["realized_pnl_sek"]), Decimal("0"))
+
     def test_verified_loss_sale_sets_one_hour_symbol_cooldown(self):
         self.state["cash_sek"] = "100.00"
         self.state["positions"] = {
