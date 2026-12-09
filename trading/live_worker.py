@@ -535,14 +535,14 @@ def _apply_intent_fill(
                 ).isoformat()
                 state["symbol_reentry_cooldowns"] = reentry_cooldowns
                 positions.pop(symbol, None)
+            if remaining > ZERO:
+                positions[symbol] = {**old, "quantity": format(remaining, "f")}
             if realized_is_known and realized < ZERO:
                 cooldowns = dict(state.get("symbol_loss_cooldowns") or {})
                 cooldowns[symbol.upper()] = (
                     sold_at + timedelta(minutes=LOSS_REENTRY_COOLDOWN_MINUTES)
                 ).isoformat()
                 state["symbol_loss_cooldowns"] = cooldowns
-            else:
-                positions[symbol] = {**old, "quantity": format(remaining, "f")}
             state["cash_sek"] = format(_round_money(current_cash + net_proceeds), "f")
             if realized_is_known:
                 state["realized_pnl_sek"] = format(
