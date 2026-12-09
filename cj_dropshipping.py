@@ -38,6 +38,10 @@ def _request(method, path, payload=None, access_token=""):
     except urllib.error.HTTPError as error:
         detail = error.read().decode("utf-8", errors="replace")[:400]
         raise RuntimeError(f"CJ API HTTP {error.code}: {detail}") from error
+    except (urllib.error.URLError, TimeoutError) as error:
+        raise RuntimeError("CJ API connection failed or timed out.") from error
+    except (UnicodeDecodeError, json.JSONDecodeError) as error:
+        raise RuntimeError("CJ API returned invalid JSON.") from error
     if not isinstance(result, dict):
         raise RuntimeError("CJ API returned an invalid response.")
     code = result.get("code")
