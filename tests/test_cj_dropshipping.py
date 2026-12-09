@@ -1,7 +1,7 @@
 import unittest
 from unittest.mock import patch
 
-from cj_dropshipping import _product_rows, _TOKEN_STATE, _CATALOG_CACHE, _token, _cj_get
+from cj_dropshipping import _product_rows, _TOKEN_STATE, _CATALOG_CACHE, _token, _cj_get, _request
 
 
 class CJDropshippingCatalogTests(unittest.TestCase):
@@ -37,6 +37,12 @@ class CJDropshippingCatalogTests(unittest.TestCase):
         self.assertEqual(first, second)
         mock_request.assert_called_once()
         mock_token.assert_called_once()
+
+    @patch("cj_dropshipping.urllib.request.urlopen", side_effect=TimeoutError("timeout"))
+    def test_api_timeout_is_normalized(self, mock_urlopen):
+        with self.assertRaisesRegex(RuntimeError, "connection failed or timed out"):
+            _request("GET", "/product/listV2")
+        mock_urlopen.assert_called_once()
 
     @patch.dict("os.environ", {"CJ_API_KEY": "", "CJ_ACCESS_TOKEN": "", "CJ_REFRESH_TOKEN": ""}, clear=False)
     def test_missing_credentials_fail_closed(self):
