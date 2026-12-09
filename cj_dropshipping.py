@@ -10,7 +10,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
-from datetime import datetime, timezone
+from datetime import datetime
 
 from fastapi import APIRouter, HTTPException, Query
 
@@ -107,28 +107,26 @@ def _cj_get(path, params):
 
 
 def _product_rows(data):
+    """Map documented listV2 product-dimension rows; variants/stock need separate calls."""
     rows = []
     content = data.get("content", []) if isinstance(data, dict) else []
-    for group in content if isinstance(content, list) else []:
-        products = group.get("productList", []) if isinstance(group, dict) else []
-        for product in products if isinstance(products, list) else []:
-            if not isinstance(product, dict) or not product.get("id"):
-                continue
-            rows.append({
-                "supplier": "CJdropshipping",
-                "supplier_product_id": str(product.get("id")),
-                "name": str(product.get("nameEn") or "Unnamed product")[:200],
-                "sku": str(product.get("sku") or product.get("spu") or "")[:100],
-                "image": str(product.get("bigImage") or ""),
-                "supplier_price_usd": product.get("nowPrice") or product.get("sellPrice"),
-                "stock": product.get("totalVerifiedInventory", product.get("warehouseInventoryNum")),
-                "category": str(product.get("threeCategoryName") or ""),
-                "delivery_cycle_days": str(product.get("deliveryCycle") or ""),
-                "free_shipping_flag": product.get("addMarkStatus") == 1,
-                "source_currency": "USD",
-                "retail_price": None,
-                "retail_price_note": "Not calculated: shipping, VAT, payment fees and target margin must be checked first.",
-            })
+    for product in content if isinstance(content, list) else []:
+        if not isinstance(product, dict) or not product.get("id"):
+            continue
+        rows.append({
+            "supplier": "CJdropshipping",
+            "supplier_product_id": str(product.get("id")),
+            "supplier_product_id_type": "product_id_not_variant_id",
+            "name": str(product.get("nameEn") or "Unnamed product")[:200],
+            "image": str(product.get("bigImage") or ""),
+            "supplier_price_usd": product.get("nowPrice") or product.get("sellPrice"),
+            "source_currency": "USD",
+            "variant_details_loaded": False,
+            "stock_checked": False,
+            "shipping_checked": False,
+            "retail_price": None,
+            "retail_price_note": "Not calculated: variant cost, shipping to Sweden, VAT, payment fees and target margin must be checked first.",
+        })
     return rows
 
 
@@ -175,7 +173,7 @@ async def cj_search_products(
             "warehouse_country_filter": warehouse_country_code or None,
             "total_records": data.get("totalRecords", 0) if isinstance(data, dict) else 0,
             "products": products,
-            "note": "Supplier prices are indicative USD costs. Shipping, VAT, fees, delivery estimates and stock must be rechecked before a product is published.",
+            "note": "listV2 returns product IDs, not variant IDs. Variant pricing, stock and Sweden shipping must be checked separately before publication.",
         }
     except RuntimeError as error:
         message = str(error)
