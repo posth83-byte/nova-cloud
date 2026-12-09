@@ -123,6 +123,7 @@ def _round_money(value: Decimal) -> Decimal:
 
 
 LOSS_REENTRY_COOLDOWN_MINUTES = 60
+PROFIT_REENTRY_COOLDOWN_MINUTES = 20
 MIN_LIVE_HOURLY_MOMENTUM_PCT = 2.5
 
 
@@ -144,18 +145,26 @@ def _live_entry_has_cost_edge(candles: list[dict[str, Any]]) -> bool:
 def _loss_reentry_cooldown_active(
     state: dict[str, Any], symbol: str, now: datetime
 ) -> bool:
-    """Prevent immediate same-coin re-entry after a verified realized loss."""
-    raw = (state.get("symbol_loss_cooldowns") or {}).get(str(symbol).upper())
-    if not raw:
-        return False
-    try:
-        until = datetime.fromisoformat(str(raw))
-        if until.tzinfo is None:
-            until = until.replace(tzinfo=timezone.utc)
-        current = now if now.tzinfo else now.replace(tzinfo=timezone.utc)
-        return until > current
-    except (TypeError, ValueError):
-        return False
+    """Block rapid same-coin re-entry after any full exit; losses keep the longer cooldown."""
+    key = str(symbol).upper()
+    cooldowns = (
+        state.get("symbol_reentry_cooldowns") or {},
+        state.get("symbol_loss_cooldowns") or {},
+    )
+    current = now if now.tzinfo else now.replace(tzinfo=timezone.utc)
+    for mapping in cooldowns:
+        raw = mapping.get(key)
+        if not raw:
+            continue
+        try:
+            until = datetime.fromisoformat(str(raw))
+            if until.tzinfo is None:
+                until = until.replace(tzinfo=timezone.utc)
+            if until > current:
+                return True
+        except (TypeError, ValueError):
+            continue
+    return False
 
 def _buying_allowed(state: dict[str, Any]) -> bool:
     """Central hard gate for new entries; sell-only re-arm never enables buys."""
@@ -510,23 +519,30 @@ def _apply_intent_fill(
             # Do not turn a mark-price estimate into a fabricated realized P/L.
             realized_is_known = not bool(old.get("basis_estimated"))
             realized = net_proceeds - basis * quantity if realized_is_known else ZERO
+            try:
+                sold_at = datetime.fromisoformat(str(intent.get("updated_at") or ""))
+                if sold_at.tzinfo is None:
+                    sold_at = sold_at.replace(tzinfo=timezone.utc)
+            except (TypeError, ValueError):
+                sold_at = datetime.now(timezone.utc)
+            remaining = old_qty - quantity
+            if remaining == ZERO:
+                # A completed exit gets a short re-entry pause to prevent buy/sell
+                # churn on the same coin. Verified losses retain the longer pause.
+                reentry_cooldowns = dict(state.get("symbol_reentry_cooldowns") or {})
+                reentry_cooldowns[symbol.upper()] = (
+                    sold_at + timedelta(minutes=PROFIT_REENTRY_COOLDOWN_MINUTES)
+                ).isoformat()
+                state["symbol_reentry_cooldowns"] = reentry_cooldowns
+                positions.pop(symbol, None)
+            if remaining > ZERO:
+                positions[symbol] = {**old, "quantity": format(remaining, "f")}
             if realized_is_known and realized < ZERO:
-                try:
-                    sold_at = datetime.fromisoformat(str(intent.get("updated_at") or ""))
-                    if sold_at.tzinfo is None:
-                        sold_at = sold_at.replace(tzinfo=timezone.utc)
-                except (TypeError, ValueError):
-                    sold_at = datetime.now(timezone.utc)
                 cooldowns = dict(state.get("symbol_loss_cooldowns") or {})
                 cooldowns[symbol.upper()] = (
                     sold_at + timedelta(minutes=LOSS_REENTRY_COOLDOWN_MINUTES)
                 ).isoformat()
                 state["symbol_loss_cooldowns"] = cooldowns
-            remaining = old_qty - quantity
-            if remaining == ZERO:
-                positions.pop(symbol, None)
-            else:
-                positions[symbol] = {**old, "quantity": format(remaining, "f")}
             state["cash_sek"] = format(_round_money(current_cash + net_proceeds), "f")
             if realized_is_known:
                 state["realized_pnl_sek"] = format(
