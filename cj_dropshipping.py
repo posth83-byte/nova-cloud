@@ -18,6 +18,9 @@ router = APIRouter(prefix="/api/cj", tags=["CJ Dropshipping"])
 CJ_API_BASE = "https://developers.cjdropshipping.com/api2.0/v1"
 _TOKEN_LOCK = threading.Lock()
 _TOKEN_STATE = {"access_token": "", "refresh_token": "", "expires_at": 0.0}
+_CATALOG_CACHE = {}
+_CATALOG_CACHE_LOCK = threading.Lock()
+_CATALOG_CACHE_TTL_SECONDS = 900
 
 
 def _request(method, path, payload=None, access_token=""):
@@ -79,14 +82,24 @@ def _token(force_refresh=False):
 
 
 def _cj_get(path, params):
+    # Catalog list calls consume CJ API points; reuse identical searches for 15 minutes.
+    cache_key = (path, tuple(sorted((str(key), str(value)) for key, value in params.items())))
+    now = time.time()
+    with _CATALOG_CACHE_LOCK:
+        cached = _CATALOG_CACHE.get(cache_key)
+        if cached and cached[0] > now:
+            return cached[1]
     token = _token()
     query = urllib.parse.urlencode(params)
     try:
-        return _request("GET", path + ("?" + query if query else ""), access_token=token)
+        result = _request("GET", path + ("?" + query if query else ""), access_token=token)
     except RuntimeError as error:
         if "1600001" not in str(error):
             raise
-        return _request("GET", path + ("?" + query if query else ""), access_token=_token(force_refresh=True))
+        result = _request("GET", path + ("?" + query if query else ""), access_token=_token(force_refresh=True))
+    with _CATALOG_CACHE_LOCK:
+        _CATALOG_CACHE[cache_key] = (time.time() + _CATALOG_CACHE_TTL_SECONDS, result)
+    return result
 
 
 def _product_rows(data):
@@ -123,6 +136,8 @@ async def cj_status():
     return {
         "provider": "CJdropshipping",
         "configured": has_direct_token or has_api_key,
+        "credentials_present": has_direct_token or has_api_key,
+        "connection_verified": False,
         "authentication": "access_token" if has_direct_token else ("api_key" if has_api_key else "missing"),
         "refresh_token_configured": has_refresh,
         "catalog_mode": "read_only",
@@ -137,13 +152,13 @@ async def cj_search_products(
     keyword: str = Query(..., min_length=2, max_length=80),
     page: int = Query(1, ge=1, le=100),
     size: int = Query(20, ge=1, le=30),
-    country_code: str = Query("", pattern=r"^(|DE|PL|CZ|NL|BE|FR|ES|IT|SE|GB)$"),
+    warehouse_country_code: str = Query("", pattern=r"^([A-Z]{2})?$"),
 ):
     """Search the CJ catalog. Read-only; no listing, checkout or supplier order."""
     try:
         params = {"keyWord": keyword.strip(), "page": page, "size": size, "features": "enable_category"}
-        if country_code:
-            params["countryCode"] = country_code
+        if warehouse_country_code:
+            params["countryCode"] = warehouse_country_code
         result = _cj_get("/product/listV2", params)
         data = result.get("data") or {}
         products = _product_rows(data)
@@ -153,6 +168,7 @@ async def cj_search_products(
             "keyword": keyword.strip(),
             "page": page,
             "page_size": size,
+            "warehouse_country_filter": warehouse_country_code or None,
             "total_records": data.get("totalRecords", 0) if isinstance(data, dict) else 0,
             "products": products,
             "note": "Supplier prices are indicative USD costs. Shipping, VAT, fees, delivery estimates and stock must be rechecked before a product is published.",
