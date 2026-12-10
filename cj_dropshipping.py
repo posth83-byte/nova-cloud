@@ -87,7 +87,11 @@ def _token(force_refresh=False):
 
 def _is_auth_error(error):
     message = str(error)
-    return "CJ API error 401" in message or "CJ API error 1600001" in message
+    return (
+        "CJ API error 401" in message
+        or "CJ API error 1600001" in message
+        or "CJ API HTTP 401" in message
+    )
 
 
 def _cj_get(path, params):
