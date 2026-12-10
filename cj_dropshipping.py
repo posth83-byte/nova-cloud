@@ -107,26 +107,34 @@ def _cj_get(path, params):
 
 
 def _product_rows(data):
-    """Map documented listV2 product-dimension rows; variants/stock need separate calls."""
+    """Map the documented listV2 envelope: content[].productList[]."""
     rows = []
     content = data.get("content", []) if isinstance(data, dict) else []
-    for product in content if isinstance(content, list) else []:
-        if not isinstance(product, dict) or not product.get("id"):
+    for group in content if isinstance(content, list) else []:
+        if not isinstance(group, dict):
             continue
-        rows.append({
-            "supplier": "CJdropshipping",
-            "supplier_product_id": str(product.get("id")),
-            "supplier_product_id_type": "product_id_not_variant_id",
-            "name": str(product.get("nameEn") or "Unnamed product")[:200],
-            "image": str(product.get("bigImage") or ""),
-            "supplier_price_usd": product.get("nowPrice") or product.get("sellPrice"),
-            "source_currency": "USD",
-            "variant_details_loaded": False,
-            "stock_checked": False,
-            "shipping_checked": False,
-            "retail_price": None,
-            "retail_price_note": "Not calculated: variant cost, shipping to Sweden, VAT, payment fees and target margin must be checked first.",
-        })
+        # CJ listV2 nests actual product records inside each content group's productList.
+        # Keep a flat-row fallback for older fixtures or compatible API responses.
+        products = group.get("productList")
+        if not isinstance(products, list):
+            products = [group] if group.get("id") else []
+        for product in products:
+            if not isinstance(product, dict) or not product.get("id"):
+                continue
+            rows.append({
+                "supplier": "CJdropshipping",
+                "supplier_product_id": str(product.get("id")),
+                "supplier_product_id_type": "product_id_not_variant_id",
+                "name": str(product.get("nameEn") or "Unnamed product")[:200],
+                "image": str(product.get("bigImage") or ""),
+                "supplier_price_usd": product.get("nowPrice") or product.get("sellPrice"),
+                "source_currency": "USD",
+                "variant_details_loaded": False,
+                "stock_checked": False,
+                "shipping_checked": False,
+                "retail_price": None,
+                "retail_price_note": "Not calculated: variant cost, shipping to Sweden, VAT, payment fees and target margin must be checked first.",
+            })
     return rows
 
 
