@@ -9,25 +9,44 @@ class CJDropshippingCatalogTests(unittest.TestCase):
         _TOKEN_STATE.update({"access_token": "", "refresh_token": "", "expires_at": 0.0})
         _CATALOG_CACHE.clear()
 
-    def test_product_mapping_uses_documented_flat_product_rows(self):
+    def test_product_mapping_uses_documented_nested_listv2_response(self):
         products = _product_rows({
             "content": [{
-                "id": "pid-123",
+                "productList": [{
+                    "id": "pid-123",
+                    "nameEn": "Desk lamp",
+                    "bigImage": "https://example.com/lamp.jpg",
+                    "nowPrice": "8.40",
+                    "sellPrice": "12.00",
+                }],
+                "relatedCategoryList": [],
+                "keyWord": "desk lamp",
+            }]
+        })
+        self.assertEqual(len(products), 1)
+        self.assertEqual(products[0]["supplier_product_id"], "pid-123")
+        self.assertEqual(products[0]["supplier_product_id_type"], "product_id_not_variant_id")
+        self.assertEqual(products[0]["supplier_price_usd"], "8.40")
+        self.assertFalse(products[0]["variant_details_loaded"])
+        self.assertFalse(products[0]["stock_checked"])
+        self.assertIsNone(products[0]["retail_price"])
+
+    def test_product_mapping_keeps_flat_response_fallback(self):
+        products = _product_rows({
+            "content": [{
+                "id": "pid-flat",
                 "nameEn": "Desk lamp",
                 "bigImage": "https://example.com/lamp.jpg",
                 "nowPrice": "8.40-12.00",
             }]
         })
         self.assertEqual(len(products), 1)
-        self.assertEqual(products[0]["supplier_product_id"], "pid-123")
-        self.assertEqual(products[0]["supplier_product_id_type"], "product_id_not_variant_id")
+        self.assertEqual(products[0]["supplier_product_id"], "pid-flat")
         self.assertEqual(products[0]["supplier_price_usd"], "8.40-12.00")
-        self.assertFalse(products[0]["variant_details_loaded"])
-        self.assertFalse(products[0]["stock_checked"])
-        self.assertIsNone(products[0]["retail_price"])
 
-    def test_invalid_product_rows_are_ignored(self):
+    def test_invalid_product_groups_and_rows_are_ignored(self):
         self.assertEqual(_product_rows({"content": [None, {}, "bad"]}), [])
+        self.assertEqual(_product_rows({"content": [{"productList": [None, {}, "bad"]}]}), [])
 
     @patch("cj_dropshipping._request")
     @patch("cj_dropshipping._token", return_value="test-token")
