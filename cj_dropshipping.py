@@ -106,6 +106,69 @@ def _cj_get(path, params):
     return result
 
 
+def _cj_post(path, payload):
+    """POST helper with the same token refresh and short cache policy as catalog GET."""
+    cache_key = (path, tuple(sorted((str(key), str(value)) for key, value in payload.items())))
+    now = time.time()
+    with _CATALOG_CACHE_LOCK:
+        cached = _CATALOG_CACHE.get(cache_key)
+        if cached and cached[0] > now:
+            return cached[1]
+    token = _token()
+    try:
+        result = _request("POST", path, payload, access_token=token)
+    except RuntimeError as error:
+        if "1600001" not in str(error):
+            raise
+        result = _request("POST", path, payload, access_token=_token(force_refresh=True))
+    with _CATALOG_CACHE_LOCK:
+        _CATALOG_CACHE[cache_key] = (time.time() + _CATALOG_CACHE_TTL_SECONDS, result)
+    return result
+
+
+def _product_detail_row(data):
+    """Return a safe, compact product/variant view from CJ productDetail/query."""
+    if not isinstance(data, dict):
+        raise RuntimeError("CJ product detail returned an invalid data object.")
+    inventory_by_vid = {}
+    inventory_rows = data.get("variantInventory")
+    for item in inventory_rows if isinstance(inventory_rows, list) else []:
+        if isinstance(item, dict) and item.get("vid"):
+            inventory_by_vid[str(item["vid"])] = item.get("inventory", [])
+
+    variants = []
+    variant_rows = data.get("stanProducts")
+    for variant in variant_rows if isinstance(variant_rows, list) else []:
+        if not isinstance(variant, dict) or not variant.get("id"):
+            continue
+        vid = str(variant["id"])
+        variants.append({
+            "variant_id": vid,
+            "sku": str(variant.get("sku") or ""),
+            "name": str(variant.get("nameen") or "")[:200],
+            "attributes": str(variant.get("variantkey") or "")[:200],
+            "price_usd": variant.get("nowPrice") or variant.get("sellprice"),
+            "weight_g": variant.get("weight"),
+            "image": str(variant.get("img") or ""),
+            "inventory": inventory_by_vid.get(vid, variant.get("invs") or []),
+            "stock_checked": vid in inventory_by_vid or isinstance(variant.get("invs"), list),
+        })
+    return {
+        "supplier": "CJdropshipping",
+        "product_id": str(data.get("id") or ""),
+        "name": str(data.get("nameen") or data.get("nameEn") or "Unnamed product")[:200],
+        "image": str(data.get("bigimg") or data.get("bigImage") or ""),
+        "sale_status": str(data.get("saleStatus") or ""),
+        "one_piece_dropshipping_enabled": data.get("isOnePsale"),
+        "product_properties": data.get("propertyen") or "",
+        "variants": variants,
+        "variant_count": len(variants),
+        "shipping_checked": False,
+        "retail_price": None,
+        "note": "Variant prices and inventory are read from CJ product detail. Sweden shipping, VAT, payment fees and target margin still require a separate freight quote and cost calculation.",
+    }
+
+
 def _product_rows(data):
     """Map the documented listV2 envelope: content[].productList[]."""
     rows = []
@@ -155,6 +218,25 @@ async def cj_status():
         "supplier_payment_enabled": False,
         "live_store_sync_enabled": False,
     }
+
+
+@router.get("/products/{product_id}")
+async def cj_product_detail(product_id: str):
+    """Read product variants and inventory from CJ; never publishes or orders."""
+    if not product_id.strip() or len(product_id) > 200:
+        raise HTTPException(status_code=400, detail="Invalid CJ product ID.")
+    try:
+        result = _cj_post("/product/productDetail/query", {"id": product_id.strip()})
+        data = result.get("data") or {}
+        product = _product_detail_row(data)
+        if not product["product_id"]:
+            raise RuntimeError("CJ product detail did not include a product ID.")
+        return {"provider": "CJdropshipping", "mode": "read_only", "product": product}
+    except RuntimeError as error:
+        message = str(error)
+        if "credentials are not configured" in message:
+            raise HTTPException(status_code=503, detail="CJ is not connected yet. Add CJ_API_KEY in Render Environment.") from error
+        raise HTTPException(status_code=502, detail="CJ product detail request failed. Check CJ credentials and product visibility.") from error
 
 
 @router.get("/products")
