@@ -108,7 +108,7 @@ class CJDropshippingCatalogTests(unittest.TestCase):
     @patch("cj_dropshipping._token", side_effect=["expired-token", "fresh-token"])
     def test_product_detail_retries_once_after_unauthorized_token(self, mock_token, mock_request):
         mock_request.side_effect = [
-            RuntimeError("CJ API error 401: Unauthorized"),
+            RuntimeError("CJ API HTTP 401: Unauthorized"),
             {"code": 200, "data": {"id": "pid-1"}},
         ]
         result = _cj_post("/product/productDetail/query", {"id": "pid-1"})
