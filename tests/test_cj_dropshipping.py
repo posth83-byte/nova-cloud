@@ -1,7 +1,7 @@
 import unittest
 from unittest.mock import patch
 
-from cj_dropshipping import _product_rows, _product_detail_row, _available_variant_origins, _shipping_quote_rows, _TOKEN_STATE, _CATALOG_CACHE, _token, _cj_get, _cj_post, _request
+from cj_dropshipping import _product_rows, _product_detail_row, _available_variant_origins, _shipping_quote_rows, _TOKEN_STATE, _CATALOG_CACHE, _token, _cj_get, _cj_post, _request, _is_auth_error
 
 
 class CJDropshippingCatalogTests(unittest.TestCase):
@@ -98,6 +98,11 @@ class CJDropshippingCatalogTests(unittest.TestCase):
         self.assertFalse(product["variants"][1]["stock_checked"])
         self.assertFalse(product["shipping_checked"])
         self.assertIsNone(product["retail_price"])
+
+    def test_http_401_is_recognized_as_expired_access_token(self):
+        self.assertTrue(_is_auth_error(RuntimeError("CJ API HTTP 401: Unauthorized")))
+        self.assertTrue(_is_auth_error(RuntimeError("CJ API error 1600001: token expired")))
+        self.assertFalse(_is_auth_error(RuntimeError("CJ API HTTP 429: rate limited")))
 
     @patch("cj_dropshipping._request")
     @patch("cj_dropshipping._token", side_effect=["expired-token", "fresh-token"])
