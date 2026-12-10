@@ -1,7 +1,7 @@
 import unittest
 from unittest.mock import patch
 
-from cj_dropshipping import _product_rows, _product_detail_row, _TOKEN_STATE, _CATALOG_CACHE, _token, _cj_get, _cj_post, _request
+from cj_dropshipping import _product_rows, _product_detail_row, _shipping_quote_rows, _TOKEN_STATE, _CATALOG_CACHE, _token, _cj_get, _cj_post, _request
 
 
 class CJDropshippingCatalogTests(unittest.TestCase):
@@ -47,6 +47,17 @@ class CJDropshippingCatalogTests(unittest.TestCase):
     def test_invalid_product_groups_and_rows_are_ignored(self):
         self.assertEqual(_product_rows({"content": [None, {}, "bad"]}), [])
         self.assertEqual(_product_rows({"content": [{"productList": [None, {}, "bad"]}]}), [])
+
+    def test_shipping_quote_mapping_keeps_usd_and_delivery_estimate(self):
+        options = _shipping_quote_rows([
+            {"logisticName": "Tracked Line", "logisticAging": "8-15", "logisticPrice": 4.25, "taxesFee": 0.4, "clearanceOperationFee": 0.1, "totalPostageFee": 4.75},
+            None,
+            "invalid",
+        ])
+        self.assertEqual(len(options), 1)
+        self.assertEqual(options[0]["shipping_method"], "Tracked Line")
+        self.assertEqual(options[0]["shipping_cost_usd"], 4.25)
+        self.assertEqual(options[0]["total_postage_fee_usd"], 4.75)
 
     def test_product_detail_maps_variants_and_inventory_by_variant_id(self):
         product = _product_detail_row({
