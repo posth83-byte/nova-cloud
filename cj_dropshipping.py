@@ -288,12 +288,25 @@ async def cj_shipping_quote(
         variant_data = variant_result.get("data") or {}
         available_origins = _available_variant_origins(variant_data)
         allowed_origins = {row["country_code"] for row in available_origins}
-        if from_country_code not in allowed_origins:
+        origin_row = next(
+            (row for row in available_origins if row["country_code"] == from_country_code),
+            None,
+        )
+        if origin_row is None:
             raise HTTPException(
                 status_code=422,
                 detail={
                     "message": "Selected origin has no verified positive stock for this CJ variant.",
                     "available_origins": available_origins,
+                },
+            )
+        if quantity > origin_row["verified_stock"]:
+            raise HTTPException(
+                status_code=422,
+                detail={
+                    "message": "Requested quantity exceeds CJ verified stock at the selected origin.",
+                    "verified_stock": origin_row["verified_stock"],
+                    "requested_quantity": quantity,
                 },
             )
         result = _cj_post("/logistic/freightCalculate", payload)
