@@ -1544,6 +1544,11 @@ def run_live_tick() -> dict[str, Any]:
             "markets_found": len(markets), "markets_eligible": len(eligible),
             "markets_scanned": markets_scanned,
             "candles_evaluated": evaluated, "actions": actions,
+            # Read-only diagnostics: expose held-position exit blockers and
+            # scan coverage to the scheduler log without changing execution.
+            "position_exit_checks": exit_checks[-MAX_OPEN_POSITIONS:],
+            "market_scan_coverage": len(market_scan_at),
+            "watchlist_fast_lane": LIVE_PRIORITY_MARKETS,
             "minimum_order_eur": format(minimum_order_eur, "f") if minimum_order_eur is not None else None,
             "minimum_buy_budget_eur": (
                 format(minimum_buy_budget_eur, "f")
