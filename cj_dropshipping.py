@@ -85,6 +85,11 @@ def _token(force_refresh=False):
         return access
 
 
+def _is_auth_error(error):
+    message = str(error)
+    return "CJ API error 401" in message or "CJ API error 1600001" in message
+
+
 def _cj_get(path, params):
     # Catalog list calls consume CJ API points; reuse identical searches for 15 minutes.
     cache_key = (path, tuple(sorted((str(key), str(value)) for key, value in params.items())))
@@ -98,7 +103,7 @@ def _cj_get(path, params):
     try:
         result = _request("GET", path + ("?" + query if query else ""), access_token=token)
     except RuntimeError as error:
-        if "1600001" not in str(error):
+        if not _is_auth_error(error):
             raise
         result = _request("GET", path + ("?" + query if query else ""), access_token=_token(force_refresh=True))
     with _CATALOG_CACHE_LOCK:
@@ -118,7 +123,7 @@ def _cj_post(path, payload):
     try:
         result = _request("POST", path, payload, access_token=token)
     except RuntimeError as error:
-        if "1600001" not in str(error):
+        if not _is_auth_error(error):
             raise
         result = _request("POST", path, payload, access_token=_token(force_refresh=True))
     with _CATALOG_CACHE_LOCK:
