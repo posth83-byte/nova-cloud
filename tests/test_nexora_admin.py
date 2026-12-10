@@ -1,10 +1,12 @@
+import asyncio
 import os
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 from fastapi import HTTPException
 
-from nexora_admin import _require_admin
+from nexora_admin import _require_admin, nexora_admin_ui
 
 
 class NexoraAdminAuthTests(unittest.TestCase):
@@ -25,6 +27,14 @@ class NexoraAdminAuthTests(unittest.TestCase):
     def test_correct_token_is_accepted(self):
         with patch.dict(os.environ, {"NEXORA_ADMIN_TOKEN": "private-secret"}):
             self.assertIsNone(_require_admin("private-secret"))
+
+    def test_admin_ui_route_serves_existing_html(self):
+        response = asyncio.run(nexora_admin_ui())
+        self.assertTrue(Path(response.path).is_file())
+        html = Path(response.path).read_text(encoding="utf-8")
+        self.assertIn("Produktstudio", html)
+        self.assertIn("/api/cj/products", html)
+        self.assertIn("/api/nexora/admin/costing/calculate", html)
 
 
 if __name__ == "__main__":

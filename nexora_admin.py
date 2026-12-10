@@ -2,8 +2,10 @@
 import hmac
 import os
 from decimal import Decimal
+from pathlib import Path
 
 from fastapi import APIRouter, Header, HTTPException
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
 from nexora_costing import calculate_unit_economics
@@ -23,6 +25,15 @@ class UnitEconomicsRequest(BaseModel):
     returns_reserve_rate: Decimal = Field(default=Decimal("0"), ge=0, lt=1)
     marketing_cost_per_order_sek: Decimal = Field(default=Decimal("0"), ge=0)
     target_profit_per_order_sek: Decimal = Field(default=Decimal("0"), ge=0)
+
+
+@router.get("/ui", include_in_schema=False)
+async def nexora_admin_ui():
+    """Serve the private admin interface shell; data endpoints remain token-protected."""
+    page = Path(__file__).resolve().parent / "nexora-admin" / "index.html"
+    if not page.is_file():
+        raise HTTPException(status_code=404, detail="NEXORA admin interface is not installed.")
+    return FileResponse(page, media_type="text/html")
 
 
 def _require_admin(supplied_token: str | None) -> None:
@@ -62,7 +73,7 @@ async def nexora_admin_calculate(
     try:
         return {
             "mode": "private_admin_only",
-            "result": calculate_unit_economics(**request.dict()),
+            "result": calculate_unit_economics(**request.model_dump()),
             "publishing_enabled": False,
             "supplier_orders_enabled": False,
         }
