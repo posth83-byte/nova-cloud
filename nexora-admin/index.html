@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#07111f">
+<title>NEXORA | Produktstudio</title>
+<style>
+:root{color-scheme:dark;--bg:#07111f;--panel:#101e30;--line:#263c54;--text:#edf5ff;--muted:#9bb0c7;--accent:#ff9b54;--good:#66d6a5;--bad:#ff7777}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 50% -10%,#1d4560 0,transparent 55%),var(--bg);color:var(--text);font:15px system-ui,-apple-system,Segoe UI,sans-serif}
+header{padding:24px 18px 18px;border-bottom:1px solid var(--line);background:#081525dd;position:sticky;top:0;z-index:3;backdrop-filter:blur(14px)}
+.wrap{max-width:980px;margin:auto} .eyebrow{font-size:11px;letter-spacing:3px;color:var(--accent);font-weight:700}h1{font-size:25px;margin:6px 0}p{color:var(--muted);line-height:1.5;margin:6px 0}
+main{max-width:980px;margin:20px auto;padding:0 14px 50px;display:grid;gap:14px}
+.card{background:linear-gradient(145deg,#122238,#0c1929);border:1px solid var(--line);border-radius:16px;padding:17px;box-shadow:0 12px 35px #0003}
+h2{font-size:17px;margin:0 0 12px}h3{font-size:15px;margin:0 0 8px}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.field{display:grid;gap:5px}.field.full{grid-column:1/-1}
+label{font-size:12px;color:#b8cbe0}input,select{width:100%;padding:12px;border:1px solid #38516d;border-radius:10px;background:#081525;color:var(--text);min-width:0}
+button{border:0;border-radius:10px;padding:12px 15px;background:var(--accent);color:#241408;font-weight:750;cursor:pointer}button.secondary{background:#20364e;color:var(--text);border:1px solid #3b5876}button:disabled{opacity:.5;cursor:wait}
+.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.status{font-size:13px;margin-top:10px;white-space:pre-wrap;color:var(--muted)}.status.error{color:var(--bad)}.status.good{color:var(--good)}
+.results{display:grid;gap:9px;margin-top:12px}.product{display:grid;grid-template-columns:72px 1fr;gap:12px;padding:10px;border:1px solid var(--line);border-radius:12px;background:#091727}
+.product img{width:72px;height:72px;object-fit:cover;border-radius:8px;background:#1a2a3c}.product strong{display:block;font-size:14px}.meta{font-size:12px;color:var(--muted);margin:4px 0}.product button{padding:8px 11px;font-size:12px}
+.pill{display:inline-block;padding:4px 8px;border-radius:99px;background:#273a50;color:#c7d8e9;font-size:11px}
+.output{padding:12px;border-radius:10px;background:#081525;border:1px solid var(--line);font-size:13px;white-space:pre-wrap;overflow-wrap:anywhere}
+.notice{border-left:3px solid var(--accent);padding:9px 12px;background:#261d1a;border-radius:7px;color:#f4d7c3;font-size:12px;line-height:1.5}
+@media(max-width:600px){.grid{grid-template-columns:1fr}header{position:relative}.product{grid-template-columns:60px 1fr}.product img{width:60px;height:60px}}
+</style>
+</head>
+<body>
+<header><div class="wrap"><div class="eyebrow">NORDIC VARDA · NEXORA</div><h1>Produktstudio</h1><p>Privat arbetsyta för leverantörssökning, lagerkontroll och marginalberäkning.</p></div></header>
+<main>
+<section class="card">
+<h2>1. Säker anslutning</h2>
+<div class="grid">
+<div class="field full"><label for="adminToken">Adminnyckel (NEXORA_ADMIN_TOKEN)</label><input id="adminToken" type="password" autocomplete="off" placeholder="Klistra in din adminnyckel här"></div>
+</div>
+<div class="actions"><button id="saveToken">Anslut för denna session</button><button class="secondary" id="clearToken">Koppla från</button></div>
+<div id="connection" class="status">Adminanslutningen är inte verifierad.</div>
+<p class="meta">Nyckeln sparas endast tillfälligt i den här webbläsarsessionen och skickas över HTTPS till din server. Lägg aldrig in den i en produktbeskrivning eller ett publikt formulär.</p>
+</section>
+<section class="card">
+<h2>2. Hitta produkter hos CJdropshipping</h2>
+<div class="grid">
+<div class="field"><label for="keyword">Sökord</label><input id="keyword" value="home decor" placeholder="Exempel: kitchen, pet, garden"></div>
+<div class="field"><label for="warehouse">Lagerland (valfritt)</label><select id="warehouse"><option value="">Alla ursprung</option><option value="CN">Kina</option><option value="US">USA</option><option value="DE">Tyskland</option><option value="PL">Polen</option><option value="FR">Frankrike</option><option value="ES">Spanien</option><option value="IT">Italien</option><option value="CZ">Tjeckien</option></select></div>
+</div>
+<div class="actions"><button id="search">Sök i CJ:s katalog</button></div>
+<div id="searchStatus" class="status"></div><div id="results" class="results"></div>
+</section>
+<section class="card" id="detailCard" hidden>
+<h2>3. Produkt, varianter och verifierat lager</h2>
+<div id="productDetail"></div>
+<div class="grid" style="margin-top:12px">
+<div class="field"><label for="variant">Variant</label><select id="variant"></select></div>
+<div class="field"><label for="origin">Lagerland för fraktkontroll</label><select id="origin"></select></div>
+<div class="field"><label for="quantity">Antal</label><input id="quantity" type="number" min="1" max="20" value="1"></div>
+<div class="field"><label for="zip">Postnummer (valfritt)</label><input id="zip" placeholder="Exempel: 111 22"></div>
+</div>
+<div class="actions"><button id="quote" class="secondary">Kontrollera preliminär frakt till Sverige</button></div>
+<div id="quoteResult" class="status"></div>
+</section>
+<section class="card">
+<h2>4. Beräkna pris och marginal</h2>
+<p>Ange kostnader i SEK. Om CJ visar USD behöver du omvandla beloppet till SEK innan du fyller i. Fraktresultatet är preliminärt och får inte behandlas som slutpris.</p>
+<div class="grid">
+<div class="field"><label for="sale">Kundpris inkl. moms (SEK)</label><input id="sale" type="number" min="0" step=".01" value="299"></div>
+<div class="field"><label for="productCost">Produktkostnad (SEK)</label><input id="productCost" type="number" min="0" step=".01"></div>
+<div class="field"><label for="shipping">Fraktkostnad (SEK)</label><input id="shipping" type="number" min="0" step=".01"></div>
+<div class="field"><label for="customs">Tull/importavgifter (SEK)</label><input id="customs" type="number" min="0" step=".01" value="0"></div>
+<div class="field"><label for="vat">Moms för produktkategorin (%)</label><input id="vat" type="number" min="0" max="99.99" step=".01" placeholder="Ange rätt momssats"></div>
+<div class="field"><label for="paymentRate">Betalavgift (%)</label><input id="paymentRate" type="number" min="0" max="99.99" step=".01" value="2"></div>
+<div class="field"><label for="fixedFee">Fast betalavgift (SEK)</label><input id="fixedFee" type="number" min="0" step=".01" value="2"></div>
+<div class="field"><label for="returns">Returreserv (%)</label><input id="returns" type="number" min="0" max="99.99" step=".01" value="3"></div>
+<div class="field"><label for="marketing">Marknadsföring per order (SEK)</label><input id="marketing" type="number" min="0" step=".01" value="0"></div>
+<div class="field"><label for="target">Önskad vinst per order (SEK)</label><input id="target" type="number" min="0" step=".01" value="50"></div>
+</div>
+<div class="actions"><button id="calculate">Räkna ut lönsamhet</button></div>
+<div id="costResult" class="status"></div>
+</section>
+<section class="notice">Säkerhetsläge: katalog och frakt är skrivskyddade. Den här sidan kan inte publicera produkter, ta emot kundbetalningar eller lägga leverantörsbeställningar. Kontrollera alltid slutlig frakt, moms, tull, leveranstid och returrätt innan en produkt säljs.</section>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+let selectedProduct=null, productData=null;
+const token=()=>sessionStorage.getItem("nexora_admin_token")||"";
+function status(id,msg,type=""){const el=$(id);el.textContent=msg;el.className="status "+type}
+async function api(url,options={}){const res=await fetch(url,{...options,headers:{"Content-Type":"application/json",...(options.headers||{})}});let data={};try{data=await res.json()}catch{}if(!res.ok)throw new Error(data.detail?.message||data.detail||("HTTP "+res.status));return data}
+async function verify(){if(!token()){status("connection","Adminnyckel saknas.","error");return}try{const d=await api("/api/nexora/admin/status",{headers:{"X-Nexora-Admin-Token":token()}});status("connection","Ansluten och verifierad. Kostnader hanteras privat.","good")}catch(e){status("connection","Anslutningen misslyckades: "+e.message,"error")}}
+$("saveToken").onclick=()=>{const v=$("adminToken").value.trim();if(!v){status("connection","Ange adminnyckeln först.","error");return}sessionStorage.setItem("nexora_admin_token",v);$("adminToken").value="";verify()};
+$("clearToken").onclick=()=>{sessionStorage.removeItem("nexora_admin_token");$("adminToken").value="";status("connection","Frånkopplad.")};
+async function search(){const q=$("keyword").value.trim();if(q.length<2){status("searchStatus","Sökordet måste innehålla minst två tecken.","error");return}$("results").replaceChildren();status("searchStatus","Söker i CJ:s skrivskyddade katalog…");$("search").disabled=true;try{const params=new URLSearchParams({keyword:q,page:"1",size:"20"});if($("warehouse").value)params.set("warehouse_country_code",$("warehouse").value);const d=await api("/api/cj/products?"+params);status("searchStatus",d.products.length+" produkter hittades. Välj en produkt för att kontrollera varianter och lager.","good");d.products.forEach(p=>{const el=document.createElement("article");el.className="product";const img=document.createElement("img");img.src=p.image||"";img.alt="";img.loading="lazy";const body=document.createElement("div");const title=document.createElement("strong");title.textContent=p.name;const meta=document.createElement("div");meta.className="meta";meta.textContent="CJ-ID: "+p.supplier_product_id+" · listpris: "+(p.supplier_price_usd??"saknas")+" USD · lager ej kontrollerat";const btn=document.createElement("button");btn.className="secondary";btn.textContent="Kontrollera produkt";btn.onclick=()=>loadProduct(p);body.append(title,meta,btn);el.append(img,body);$("results").append(el)})}catch(e){status("searchStatus","Sökningen misslyckades: "+e.message,"error")}finally{$("search").disabled=false}}
+$("search").onclick=search;
+async function loadProduct(p){selectedProduct=p;status("searchStatus","Hämtar variant- och lageruppgifter…");try{const d=await api("/api/cj/products/"+encodeURIComponent(p.supplier_product_id));productData=d.product;$("detailCard").hidden=false;$("productDetail").textContent=productData.name+" · "+productData.variant_count+" varianter · produkt-ID "+productData.product_id;const vs=$("variant");vs.replaceChildren();productData.variants.forEach(v=>{const o=document.createElement("option");o.value=v.variant_id;o.textContent=(v.name||v.attributes||v.sku||v.variant_id)+" · "+(v.price_usd??"pris saknas")+" USD";o.dataset.stock=JSON.stringify(v.inventory||[]);vs.append(o)});vs.onchange=fillOrigins;fillOrigins();$("quoteResult").textContent="";status("searchStatus","Produktuppgifter hämtade. Kontrollera variantens verifierade lager innan fraktestimat.","good");$("detailCard").scrollIntoView({behavior:"smooth",block:"start"})}catch(e){status("searchStatus","Kunde inte läsa produkten: "+e.message,"error")}}
+function fillOrigins(){const o=$("origin");o.replaceChildren();const v=productData?.variants.find(x=>x.variant_id===$("variant").value);const rows=v?.inventory||[];const verified=rows.filter(x=>Number(x.verifiedWarehouse)===1&&Number(x.totalInventory??x.totalInventoryNum??0)>0);verified.forEach(x=>{const opt=document.createElement("option");opt.value=String(x.countryCode||"").toUpperCase();opt.textContent=opt.value+" · verifierat lager "+(x.totalInventory??x.totalInventoryNum);opt.dataset.stock=String(x.totalInventory??x.totalInventoryNum);o.append(opt)});if(!o.options.length){const opt=document.createElement("option");opt.value="";opt.textContent="Inget verifierat lager";o.append(opt)}}
+$("quote").onclick=async()=>{if(!$("variant").value||!$("origin").value){status("quoteResult","Ingen variant med verifierat positivt lager kunde väljas.","error");return}try{const p=new URLSearchParams({variant_id:$("variant").value,from_country_code:$("origin").value,quantity:$("quantity").value||"1",zip_code:$("zip").value});const d=await api("/api/cj/shipping-quote?"+p);const lines=d.shipping_options.map(x=>[x.shipping_method,x.delivery_estimate,x.total_postage_fee_usd+" USD totalt"].join(" · "));status("quoteResult","PRELIMINÄRT ESTIMAT – inte slutlig frakt\n"+(lines.join("\n")||"CJ returnerade inga fraktalternativ")+"\n\n"+d.note,"good")}catch(e){status("quoteResult","Fraktkontrollen misslyckades: "+e.message,"error")}};
+function num(id){const v=Number($(id).value);if(!Number.isFinite(v)||v<0)throw new Error("Fyll i giltiga positiva belopp i alla kostnadsfält.");return v}
+$("calculate").onclick=async()=>{if(!token()){status("costResult","Anslut adminnyckeln först.","error");return}try{const d={sale_price_incl_vat_sek:num("sale"),supplier_product_cost_sek:num("productCost"),supplier_shipping_sek:num("shipping"),customs_and_import_fees_sek:num("customs"),sales_vat_rate:num("vat")/100,payment_fee_rate:num("paymentRate")/100,payment_fixed_fee_sek:num("fixedFee"),returns_reserve_rate:num("returns")/100,marketing_cost_per_order_sek:num("marketing"),target_profit_per_order_sek:num("target")};const r=await api("/api/nexora/admin/costing/calculate",{method:"POST",headers:{"X-Nexora-Admin-Token":token()},body:JSON.stringify(d)});const x=r.result;status("costResult","Beräknat resultat (SEK)\nBeräknad vinst/order: "+x.estimated_profit_per_order_sek+"\nMarginal på intäkt exkl. moms: "+x.margin_on_revenue_excl_vat_pct+" %\nNollpunktspris inkl. moms: "+x.break_even_sale_price_incl_vat_sek+"\nPris för önskad vinst: "+x.target_sale_price_incl_vat_sek+"\n\n"+(x.profitable_at_current_price?"Nuvarande pris ger positiv beräknad vinst.":"Nuvarande pris ger inte positiv beräknad vinst.")+"\n\nObservera: inkomstskatt, fasta omkostnader och kostnader utöver returreserven ingår inte.","good")}catch(e){status("costResult","Kalkylen misslyckades: "+e.message,"error")}};
+if(token())verify();
+</script>
+</body></html>
