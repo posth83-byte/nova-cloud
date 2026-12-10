@@ -131,6 +131,28 @@ def _cj_post(path, payload):
     return result
 
 
+def _available_variant_origins(data):
+    """Return only verified origins with positive stock from CJ variant inventory."""
+    if not isinstance(data, dict):
+        return []
+    inventory = data.get("inventories")
+    if not isinstance(inventory, list):
+        inventory = data.get("inventory") if isinstance(data.get("inventory"), list) else []
+    origins = []
+    for row in inventory:
+        if not isinstance(row, dict):
+            continue
+        country = str(row.get("countryCode") or "").upper()
+        try:
+            quantity = int(row.get("totalInventory") or row.get("totalInventoryNum") or 0)
+            verified = int(row.get("verifiedWarehouse") or 0)
+        except (TypeError, ValueError):
+            continue
+        if country and quantity > 0 and verified == 1:
+            origins.append({"country_code": country, "verified_stock": quantity})
+    return origins
+
+
 def _shipping_quote_rows(data):
     """Normalize CJ's preliminary freightCalculate options without implying final cost."""
     rows = data if isinstance(data, list) else []
@@ -259,6 +281,21 @@ async def cj_shipping_quote(
     if zip_code.strip():
         payload["zip"] = zip_code.strip()
     try:
+        variant_result = _cj_get(
+            "/product/variant/queryByVid",
+            {"vid": variant_id.strip(), "features": "enable_inventory"},
+        )
+        variant_data = variant_result.get("data") or {}
+        available_origins = _available_variant_origins(variant_data)
+        allowed_origins = {row["country_code"] for row in available_origins}
+        if from_country_code not in allowed_origins:
+            raise HTTPException(
+                status_code=422,
+                detail={
+                    "message": "Selected origin has no verified positive stock for this CJ variant.",
+                    "available_origins": available_origins,
+                },
+            )
         result = _cj_post("/logistic/freightCalculate", payload)
         options = _shipping_quote_rows(result.get("data"))
         return {
@@ -268,10 +305,11 @@ async def cj_shipping_quote(
             "origin_country_code": from_country_code,
             "variant_id": variant_id.strip(),
             "quantity": quantity,
+            "available_verified_origins": available_origins,
             "quote_type": "preliminary",
             "shipping_options": options,
             "shipping_checked": bool(options),
-            "note": "Preliminary CJ freight estimate only. Final logistics, postcode rules, taxes, customs fees, VAT and delivery availability must be confirmed with the detailed freight calculation before listing or ordering.",
+            "note": "Preliminary CJ freight estimate only. Origin is checked against CJ verified inventory first. Final logistics, postcode rules, taxes, customs fees, VAT and delivery availability must be confirmed with CJ's more accurate freight calculation before listing or ordering.",
         }
     except RuntimeError as error:
         message = str(error)
