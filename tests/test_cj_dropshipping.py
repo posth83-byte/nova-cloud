@@ -85,6 +85,20 @@ class CJDropshippingCatalogTests(unittest.TestCase):
         self.assertIsNone(product["retail_price"])
 
     @patch("cj_dropshipping._request")
+    @patch("cj_dropshipping._token", side_effect=["expired-token", "fresh-token"])
+    def test_product_detail_retries_once_after_unauthorized_token(self, mock_token, mock_request):
+        mock_request.side_effect = [
+            RuntimeError("CJ API error 401: Unauthorized"),
+            {"code": 200, "data": {"id": "pid-1"}},
+        ]
+        result = _cj_post("/product/productDetail/query", {"id": "pid-1"})
+        self.assertEqual(result["data"]["id"], "pid-1")
+        self.assertEqual(mock_request.call_count, 2)
+        self.assertEqual(mock_token.call_count, 2)
+        self.assertEqual(mock_request.call_args_list[0].kwargs["access_token"], "expired-token")
+        self.assertEqual(mock_request.call_args_list[1].kwargs["access_token"], "fresh-token")
+
+    @patch("cj_dropshipping._request")
     @patch("cj_dropshipping._token", return_value="test-token")
     def test_identical_product_detail_posts_use_cache(self, mock_token, mock_request):
         mock_request.return_value = {"code": 200, "data": {"id": "pid-1"}}
