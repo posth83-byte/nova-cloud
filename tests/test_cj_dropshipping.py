@@ -1,7 +1,7 @@
 import unittest
 from unittest.mock import patch
 
-from cj_dropshipping import _product_rows, _TOKEN_STATE, _CATALOG_CACHE, _token, _cj_get, _request
+from cj_dropshipping import _product_rows, _product_detail_row, _TOKEN_STATE, _CATALOG_CACHE, _token, _cj_get, _cj_post, _request
 
 
 class CJDropshippingCatalogTests(unittest.TestCase):
@@ -47,6 +47,41 @@ class CJDropshippingCatalogTests(unittest.TestCase):
     def test_invalid_product_groups_and_rows_are_ignored(self):
         self.assertEqual(_product_rows({"content": [None, {}, "bad"]}), [])
         self.assertEqual(_product_rows({"content": [{"productList": [None, {}, "bad"]}]}), [])
+
+    def test_product_detail_maps_variants_and_inventory_by_variant_id(self):
+        product = _product_detail_row({
+            "id": "pid-123",
+            "nameen": "Desk lamp",
+            "bigimg": "https://example.com/lamp.jpg",
+            "saleStatus": "3",
+            "isOnePsale": True,
+            "propertyen": "Ordinary",
+            "stanProducts": [
+                {"id": "vid-1", "sku": "LAMP-BLK", "nameen": "Black", "variantkey": "Black", "sellprice": "8.40", "weight": 250, "img": "https://example.com/black.jpg"},
+                {"id": "vid-2", "sku": "LAMP-WHT", "nameen": "White", "variantkey": "White", "sellprice": "8.90", "weight": 260},
+            ],
+            "variantInventory": [
+                {"vid": "vid-1", "inventory": [{"countryCode": "CN", "totalInventory": 12, "cjInventory": 10}]},
+            ],
+        })
+        self.assertEqual(product["product_id"], "pid-123")
+        self.assertEqual(product["variant_count"], 2)
+        self.assertEqual(product["variants"][0]["variant_id"], "vid-1")
+        self.assertEqual(product["variants"][0]["inventory"][0]["totalInventory"], 12)
+        self.assertTrue(product["variants"][0]["stock_checked"])
+        self.assertFalse(product["variants"][1]["stock_checked"])
+        self.assertFalse(product["shipping_checked"])
+        self.assertIsNone(product["retail_price"])
+
+    @patch("cj_dropshipping._request")
+    @patch("cj_dropshipping._token", return_value="test-token")
+    def test_identical_product_detail_posts_use_cache(self, mock_token, mock_request):
+        mock_request.return_value = {"code": 200, "data": {"id": "pid-1"}}
+        first = _cj_post("/product/productDetail/query", {"id": "pid-1"})
+        second = _cj_post("/product/productDetail/query", {"id": "pid-1"})
+        self.assertEqual(first, second)
+        mock_request.assert_called_once()
+        mock_token.assert_called_once()
 
     @patch("cj_dropshipping._request")
     @patch("cj_dropshipping._token", return_value="test-token")
