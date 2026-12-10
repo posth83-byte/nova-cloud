@@ -35,6 +35,7 @@ from kling_engine import router as kling_router
 from video_team_engine import router as video_team_router
 from video_creator_engine import router as video_creator_router
 from trading.api import router as trading_router
+from cj_dropshipping import router as cj_router
 from trading.live_worker import run_live_tick
 from trading.live_store import load_or_create_live_state
 from trading.live_scheduler import is_live_tick_due
@@ -68,6 +69,7 @@ app.include_router(kling_router)
 app.include_router(video_team_router)
 app.include_router(video_creator_router)
 app.include_router(trading_router)
+app.include_router(cj_router)
 
 # Temporary previews are cleared when the service restarts.
 preview_pages = {}
