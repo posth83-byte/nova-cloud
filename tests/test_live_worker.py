@@ -89,6 +89,31 @@ class LiveWorkerTests(unittest.TestCase):
         ))
         self.assertFalse(live_worker._loss_reentry_cooldown_active(state, "ETH/EUR", now))
 
+    def test_profitable_full_exit_sets_short_reentry_cooldown(self):
+        self.state["cash_sek"] = "100.00"
+        self.state["positions"] = {
+            "ETH/EUR": {
+                "quantity": "2", "cost_basis_sek": "50",
+                "base_asset": "ETH",
+            }
+        }
+        intent = {
+            "client_order_id": "c" * 32,
+            "pair_symbol": "ETH/EUR",
+            "side": "sell",
+            "updated_at": "2026-12-04T12:00:00+00:00",
+            "exchange_result": {
+                "vol_exec": "2", "cost": "12", "fee": "0.05",
+            },
+        }
+        updated = live_worker._apply_intent_fill(self.state, intent, Decimal("11"))
+        self.assertEqual(
+            updated["symbol_reentry_cooldowns"]["ETH/EUR"],
+            "2026-12-04T12:20:00+00:00",
+        )
+        self.assertFalse(updated.get("symbol_loss_cooldowns"))
+        self.assertGreater(Decimal(updated["realized_pnl_sek"]), Decimal("0"))
+
     def test_verified_loss_sale_sets_one_hour_symbol_cooldown(self):
         self.state["cash_sek"] = "100.00"
         self.state["positions"] = {
@@ -112,6 +137,31 @@ class LiveWorkerTests(unittest.TestCase):
             "2026-12-04T13:00:00+00:00",
         )
         self.assertLess(Decimal(updated["realized_pnl_sek"]), Decimal("0"))
+
+    def test_partial_loss_sale_reduces_position_and_keeps_loss_cooldown(self):
+        self.state["cash_sek"] = "100.00"
+        self.state["positions"] = {
+            "INJ/EUR": {
+                "quantity": "2", "cost_basis_sek": "60",
+                "base_asset": "INJ",
+            }
+        }
+        intent = {
+            "client_order_id": "e" * 32,
+            "pair_symbol": "INJ/EUR",
+            "side": "sell",
+            "updated_at": "2026-12-04T12:00:00+00:00",
+            "exchange_result": {
+                "vol_exec": "1", "cost": "5", "fee": "0.02",
+            },
+        }
+        updated = live_worker._apply_intent_fill(self.state, intent, Decimal("11"))
+        self.assertEqual(updated["positions"]["INJ/EUR"]["quantity"], "1")
+        self.assertEqual(
+            updated["symbol_loss_cooldowns"]["INJ/EUR"],
+            "2026-12-04T13:00:00+00:00",
+        )
+        self.assertNotIn("INJ/EUR", updated.get("symbol_reentry_cooldowns", {}))
 
     def test_stale_daily_loss_flags_are_removed_without_changing_risk(self):
         state = {
