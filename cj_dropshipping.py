@@ -126,6 +126,24 @@ def _cj_post(path, payload):
     return result
 
 
+def _shipping_quote_rows(data):
+    """Normalize CJ's preliminary freightCalculate options without implying final cost."""
+    rows = data if isinstance(data, list) else []
+    options = []
+    for item in rows:
+        if not isinstance(item, dict):
+            continue
+        options.append({
+            "shipping_method": str(item.get("logisticName") or ""),
+            "delivery_estimate": str(item.get("logisticAging") or ""),
+            "shipping_cost_usd": item.get("logisticPrice"),
+            "taxes_fee_usd": item.get("taxesFee"),
+            "customs_clearance_fee_usd": item.get("clearanceOperationFee"),
+            "total_postage_fee_usd": item.get("totalPostageFee"),
+        })
+    return options
+
+
 def _product_detail_row(data):
     """Return a safe, compact product/variant view from CJ productDetail/query."""
     if not isinstance(data, dict):
@@ -218,6 +236,43 @@ async def cj_status():
         "supplier_payment_enabled": False,
         "live_store_sync_enabled": False,
     }
+
+
+@router.get("/shipping-quote")
+async def cj_shipping_quote(
+    variant_id: str = Query(..., min_length=1, max_length=200),
+    from_country_code: str = Query(..., pattern=r"^[A-Z]{2}$"),
+    quantity: int = Query(1, ge=1, le=20),
+    zip_code: str = Query("", max_length=20),
+):
+    """Read-only preliminary freight estimate to Sweden for one CJ variant."""
+    payload = {
+        "startCountryCode": from_country_code,
+        "endCountryCode": "SE",
+        "products": [{"quantity": quantity, "vid": variant_id.strip()}],
+    }
+    if zip_code.strip():
+        payload["zip"] = zip_code.strip()
+    try:
+        result = _cj_post("/logistic/freightCalculate", payload)
+        options = _shipping_quote_rows(result.get("data"))
+        return {
+            "provider": "CJdropshipping",
+            "mode": "read_only",
+            "destination_country_code": "SE",
+            "origin_country_code": from_country_code,
+            "variant_id": variant_id.strip(),
+            "quantity": quantity,
+            "quote_type": "preliminary",
+            "shipping_options": options,
+            "shipping_checked": bool(options),
+            "note": "Preliminary CJ freight estimate only. Final logistics, postcode rules, taxes, customs fees, VAT and delivery availability must be confirmed with the detailed freight calculation before listing or ordering.",
+        }
+    except RuntimeError as error:
+        message = str(error)
+        if "credentials are not configured" in message:
+            raise HTTPException(status_code=503, detail="CJ is not connected yet. Add CJ_API_KEY in Render Environment.") from error
+        raise HTTPException(status_code=502, detail="CJ preliminary shipping quote failed. Check the variant and origin warehouse.") from error
 
 
 @router.get("/products/{product_id}")
