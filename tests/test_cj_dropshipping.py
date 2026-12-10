@@ -1,7 +1,7 @@
 import unittest
 from unittest.mock import patch
 
-from cj_dropshipping import _product_rows, _product_detail_row, _shipping_quote_rows, _TOKEN_STATE, _CATALOG_CACHE, _token, _cj_get, _cj_post, _request
+from cj_dropshipping import _product_rows, _product_detail_row, _available_variant_origins, _shipping_quote_rows, _TOKEN_STATE, _CATALOG_CACHE, _token, _cj_get, _cj_post, _request
 
 
 class CJDropshippingCatalogTests(unittest.TestCase):
@@ -47,6 +47,21 @@ class CJDropshippingCatalogTests(unittest.TestCase):
     def test_invalid_product_groups_and_rows_are_ignored(self):
         self.assertEqual(_product_rows({"content": [None, {}, "bad"]}), [])
         self.assertEqual(_product_rows({"content": [{"productList": [None, {}, "bad"]}]}), [])
+
+    def test_variant_origins_only_include_verified_positive_stock(self):
+        origins = _available_variant_origins({
+            "inventories": [
+                {"countryCode": "CN", "totalInventory": 15, "verifiedWarehouse": 1},
+                {"countryCode": "US", "totalInventory": 0, "verifiedWarehouse": 1},
+                {"countryCode": "DE", "totalInventory": 40, "verifiedWarehouse": 2},
+                {"countryCode": "SE", "totalInventory": "3", "verifiedWarehouse": "1"},
+                None,
+            ]
+        })
+        self.assertEqual(origins, [
+            {"country_code": "CN", "verified_stock": 15},
+            {"country_code": "SE", "verified_stock": 3},
+        ])
 
     def test_shipping_quote_mapping_keeps_usd_and_delivery_estimate(self):
         options = _shipping_quote_rows([
