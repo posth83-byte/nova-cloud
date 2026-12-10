@@ -287,7 +287,6 @@ async def cj_shipping_quote(
         )
         variant_data = variant_result.get("data") or {}
         available_origins = _available_variant_origins(variant_data)
-        allowed_origins = {row["country_code"] for row in available_origins}
         origin_row = next(
             (row for row in available_origins if row["country_code"] == from_country_code),
             None,
