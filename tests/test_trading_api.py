@@ -52,6 +52,9 @@ class TradingApiTests(unittest.TestCase):
             patch.object(api, "scan_markets", return_value={"markets": []}),
             patch.object(api, "rank_opportunities", return_value=radar),
             patch.object(api, "list_recent_order_intents", return_value=[]),
+            patch.object(api, "list_recent_trade_events", return_value=[
+                {"client_order_id": "private-trade-1", "pair": "XBT/EUR", "side": "sell"}
+            ]),
             patch.object(api, "get_recent_closed_orders", return_value=[]),
         ):
             result = asyncio.run(api.live_dashboard(request=Request({"type": "http", "headers": []}), x_trade_dashboard_token="read-only-secret"))
@@ -59,6 +62,8 @@ class TradingApiTests(unittest.TestCase):
         self.assertEqual(result["account"]["available_eur"], "10")
         self.assertTrue(result["trade_ai"]["live_enabled"])
         self.assertEqual(result["trade_ai"]["positions"][0]["market_value_sek"], "672.00")
+        self.assertEqual(result["trade_ai"]["trades"][0]["client_order_id"], "private-trade-1")
+        self.assertEqual(result["trade_ai"]["trade_history_storage"], "durable_supabase")
         self.assertEqual(result["opportunities"][0]["symbol"], "XBT/EUR")
         self.assertFalse(result["orders_enabled"])
         self.assertFalse(result["withdrawals_enabled"])
