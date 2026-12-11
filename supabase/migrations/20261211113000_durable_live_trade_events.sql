@@ -27,21 +27,21 @@ insert into public.jarvis_live_trade_events (
     gross_sek, fee_sek, realized_pnl_sek, realized_pnl_status, event
 )
 select
-    item->>'client_order_id',
-    coalesce(nullif(item->>'pair', ''), 'UNKNOWN'),
-    item->>'side',
-    (item->>'timestamp')::timestamptz,
-    coalesce(nullif(item->>'quantity', '')::numeric, 0),
-    coalesce(nullif(item->>'cost_sek', '')::numeric, 0),
-    coalesce(nullif(item->>'fee_sek', '')::numeric, 0),
-    nullif(item->>'realized_pnl_sek', '')::numeric,
-    coalesce(nullif(item->>'realized_pnl_status', ''), 'unknown'),
-    item
+    trade_event.item->>'client_order_id',
+    coalesce(nullif(trade_event.item->>'pair', ''), 'UNKNOWN'),
+    trade_event.item->>'side',
+    (trade_event.item->>'timestamp')::timestamptz,
+    coalesce(nullif(trade_event.item->>'quantity', '')::numeric, 0),
+    coalesce(nullif(trade_event.item->>'cost_sek', '')::numeric, 0),
+    coalesce(nullif(trade_event.item->>'fee_sek', '')::numeric, 0),
+    nullif(trade_event.item->>'realized_pnl_sek', '')::numeric,
+    coalesce(nullif(trade_event.item->>'realized_pnl_status', ''), 'unknown'),
+    trade_event.item
 from public.jarvis_live_trading_state state_row
 cross join lateral jsonb_array_elements(
     coalesce(state_row.state->'trades', '[]'::jsonb)
-) as item
-where coalesce(item->>'client_order_id', '') <> ''
-  and coalesce(item->>'side', '') in ('buy', 'sell')
-  and coalesce(item->>'timestamp', '') <> ''
+) as trade_event(item)
+where coalesce(trade_event.item->>'client_order_id', '') <> ''
+  and coalesce(trade_event.item->>'side', '') in ('buy', 'sell')
+  and coalesce(trade_event.item->>'timestamp', '') <> ''
 on conflict (client_order_id) do nothing;
