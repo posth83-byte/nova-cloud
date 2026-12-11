@@ -1,5 +1,6 @@
 """Safety and accounting tests for autonomous live worker."""
 import unittest
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from unittest.mock import patch
 
@@ -1057,6 +1058,45 @@ class LiveWorkerTests(unittest.TestCase):
         journal.assert_called_once()
         self.assertEqual(journal.call_args.args[0]["client_order_id"], "g" * 32)
         self.assertEqual(updated["trades"][-1]["side"], "sell")
+
+    def test_shadow_research_runs_hourly_and_is_explicitly_paper_only(self):
+        now = datetime(2026, 12, 11, 12, 0, tzinfo=timezone.utc)
+        worker = {}
+        checks = [
+            {"symbol": "XBT/EUR", "blockers": ["rsi", "momentum"], "momentum_metrics": {"momentum_12_pct": 2.0}},
+            {"symbol": "ETH/EUR", "blockers": ["momentum"], "momentum_metrics": {"momentum_12_pct": 1.4}},
+        ]
+        candles = {
+            "XBT/EUR": [{"timestamp": 1, "close": 100.0}] * 50,
+            "ETH/EUR": [{"timestamp": 1, "close": 100.0}] * 50,
+        }
+        research_result = {
+            "mode": "paper_shadow_research_only",
+            "execution_enabled": False,
+            "orders_enabled": False,
+            "withdrawals_enabled": False,
+            "variants": {},
+        }
+        with patch.object(
+            live_worker, "run_momentum_shadow_research",
+            return_value=research_result,
+        ) as run_research:
+            result = live_worker._maybe_run_momentum_shadow_research(
+                worker, checks, candles, {"ETH/EUR": 0.3, "XBT/EUR": 0.2},
+                {"fee_rate": 0.01, "slippage_rate": 0.0015}, now,
+            )
+            self.assertFalse(result["execution_enabled"])
+            self.assertFalse(result["orders_enabled"])
+            self.assertEqual(result["pairs"][0]["symbol"], "ETH/EUR")
+            self.assertEqual(run_research.call_count, 2)
+            # A second tick inside the one-hour interval reuses the saved report.
+            again = live_worker._maybe_run_momentum_shadow_research(
+                worker, checks, candles, {"ETH/EUR": 0.3, "XBT/EUR": 0.2},
+                {"fee_rate": 0.01, "slippage_rate": 0.0015},
+                now + timedelta(minutes=10),
+            )
+            self.assertEqual(again, result)
+            self.assertEqual(run_research.call_count, 2)
 
     def test_live_watchlist_keeps_fast_lane_and_scans_oldest_markets_first(self):
         candidates = [
