@@ -532,7 +532,7 @@ async def live_dashboard(request: Request, x_trade_dashboard_token: str | None =
         asset_by_code = {row["asset"]: row for row in valuation["assets"]}
         dashboard_warnings = []
         try:
-            durable_trade_history = list_recent_trade_events(100)
+            durable_trade_history = list_recent_trade_events(500)
             trade_history_storage = "durable_supabase"
         except Exception as exc:
             durable_trade_history = list(state.get("trades") or [])[-100:][::-1]
