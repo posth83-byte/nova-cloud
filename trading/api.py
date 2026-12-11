@@ -446,6 +446,16 @@ async def live_dashboard(request: Request, x_trade_dashboard_token: str | None =
         asset_by_code = {row["asset"]: row for row in valuation["assets"]}
         dashboard_warnings = []
         try:
+            durable_trade_history = list_recent_trade_events(100)
+            trade_history_storage = "durable_supabase"
+        except Exception as exc:
+            durable_trade_history = list(state.get("trades") or [])[-100:][::-1]
+            trade_history_storage = "state_fallback"
+            dashboard_warnings.append(
+                "Den beständiga handelshistoriken tillfälligt otillgänglig: "
+                + type(exc).__name__
+            )
+        try:
             markets = scan_markets(quote="EUR", limit=100).get("markets", [])
         except Exception as exc:
             markets = []
@@ -684,7 +694,8 @@ async def live_dashboard(request: Request, x_trade_dashboard_token: str | None =
                 "locked_residual_count": len(locked_residuals),
                 "realized_pnl_sek": state.get("realized_pnl_sek"),
                 "day_start_equity_sek": state.get("day_start_equity_sek"),
-                "trades": list(state.get("trades") or [])[-30:][::-1],
+                "trades": durable_trade_history,
+                "trade_history_storage": trade_history_storage,
                 "order_intents": safe_intents,
                 "worker": state.get("worker") or {},
                 "risk": visible_risk,
@@ -726,13 +737,6 @@ async def live_status():
     creds_ready = credentials_configured()
     orders_enabled = gate_enabled and bool(state.get("enabled")) and not bool(state.get("emergency_stop")) and creds_ready
     worker_status = dict(state.get("worker") or {})
-    try:
-        trade_history = list_recent_trade_events(100)
-        trade_history_storage = "durable_supabase"
-    except LiveStoreError:
-        # Keep the status endpoint readable during a migration or brief storage outage.
-        trade_history = list(state.get("trades") or [])[-100:]
-        trade_history_storage = "state_fallback"
     drawdown_buy_blocked = bool(worker_status.get("last_drawdown_buy_blocked", False))
     sell_only_mode = bool(state.get("sell_only_mode"))
     buying_enabled = orders_enabled and not drawdown_buy_blocked and not sell_only_mode
@@ -762,8 +766,6 @@ async def live_status():
         "cash_sek": state.get("cash_sek"),
         "positions": state.get("positions", {}),
         "realized_pnl_sek": state.get("realized_pnl_sek"),
-        "trade_history": trade_history,
-        "trade_history_storage": trade_history_storage,
         "revision": revision,
         "risk": visible_risk,
         "worker": worker_status,
