@@ -8,7 +8,7 @@ class MomentumShadowResearchTests(unittest.TestCase):
     def make_candles(self, count=360):
         rows = []
         close = 100.0
-        pattern = [0.7, -0.3, 0.7, 0.7, -0.3, 0.7]
+        pattern = [0.55, -0.8, 0.55, 0.55, 0.55, 0.55]
         for index in range(count):
             close *= 1.0 + pattern[index % len(pattern)] / 100.0
             rows.append({"timestamp": 1_700_000_000 + index * 300, "close": close})
@@ -40,11 +40,12 @@ class MomentumShadowResearchTests(unittest.TestCase):
         )
         with_result = with_costs["variants"]["current"]["horizons"]["60m"]
         without_result = without_costs["variants"]["current"]["horizons"]["60m"]
-        if with_result["signals"] and without_result["signals"]:
-            self.assertLess(
-                with_result["average_net_return_pct"],
-                without_result["average_net_return_pct"],
-            )
+        self.assertGreater(with_result["signals"], 0)
+        self.assertGreater(without_result["signals"], 0)
+        self.assertLess(
+            with_result["average_net_return_pct"],
+            without_result["average_net_return_pct"],
+        )
 
     def test_shadow_variants_are_separate_and_current_thresholds_are_preserved(self):
         result = run_momentum_shadow_research(self.make_candles())
