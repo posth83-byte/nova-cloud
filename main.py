@@ -1793,6 +1793,7 @@ async def trade_live_scheduler_loop():
                         "candles_evaluated": result.get("candles_evaluated"),
                         "market_scan_coverage": result.get("market_scan_coverage"),
                         "watchlist_fast_lane": result.get("watchlist_fast_lane"),
+                        "entry_checks": result.get("entry_checks") or {},
                         "position_exit_checks": result.get("position_exit_checks") or [],
                         "last_blocker": result.get("last_blocker"),
                         "buying_enabled": result.get("buying_enabled"),
