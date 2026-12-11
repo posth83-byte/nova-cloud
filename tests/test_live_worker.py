@@ -32,6 +32,51 @@ class LiveWorkerTests(unittest.TestCase):
         self.trade_journal_patcher.start()
         self.addCleanup(self.trade_journal_patcher.stop)
 
+    def test_unsellable_dust_does_not_consume_active_position_slots(self):
+        positions = {
+            f"COIN{i}/EUR": {"quantity": "0.01"}
+            for i in range(6)
+        }
+        markets = {
+            f"COIN{i}/EUR": {
+                "bid": "0.10", "min_order_qty": "1", "min_cost_quote": "5"
+            }
+            for i in range(6)
+        }
+        active, residuals = live_worker._position_slot_counts(positions, markets)
+        self.assertEqual(active, 0)
+        self.assertEqual(residuals, 6)
+        self.assertEqual(len(positions), 6)  # Dust stays in the ledger/watchlist.
+
+    def test_three_tradeable_positions_fill_the_three_position_limit(self):
+        positions = {
+            f"COIN{i}/EUR": {"quantity": "10"}
+            for i in range(3)
+        }
+        markets = {
+            f"COIN{i}/EUR": {
+                "bid": "1", "min_order_qty": "1", "min_cost_quote": "5"
+            }
+            for i in range(3)
+        }
+        active, residuals = live_worker._position_slot_counts(positions, markets)
+        self.assertEqual(active, live_worker.MAX_OPEN_POSITIONS)
+        self.assertEqual(residuals, 0)
+
+    def test_unknown_market_or_invalid_minimum_fails_closed_as_active(self):
+        positions = {
+            "MISSING/EUR": {"quantity": "0.01"},
+            "INVALID/EUR": {"quantity": "0.01"},
+        }
+        markets = {
+            "INVALID/EUR": {
+                "bid": "1", "min_order_qty": "0", "min_cost_quote": "0"
+            }
+        }
+        active, residuals = live_worker._position_slot_counts(positions, markets)
+        self.assertEqual(active, 2)
+        self.assertEqual(residuals, 0)
+
     def test_minimum_buy_budget_excludes_held_pairs_and_reserves_execution_costs(self):
         markets = [
             {
