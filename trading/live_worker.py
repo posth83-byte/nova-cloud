@@ -216,7 +216,7 @@ def _position_slot_counts(
     markets: list[dict[str, Any]] | dict[str, dict[str, Any]],
     pending_symbols: set[str] | list[str] | tuple[str, ...] = (),
 ) -> dict[str, int]:
-    """Count only positions that can meet Kraken's current sell minimum.
+    """Count only positions that can meet Kraken's sell minimum at the conservative IOC limit price.
 
     Dust remains in the ledger and exit surveillance, but it does not consume
     an active trading slot. Missing/invalid market data and pending orders are
@@ -255,7 +255,12 @@ def _position_slot_counts(
                 or min_cost < ZERO or (min_qty <= ZERO and min_cost <= ZERO)
             ):
                 raise LiveWorkerError("Ogiltiga marknadsminimum för positionsräkning.")
-            if _below_exchange_minimum(quantity, bid, market):
+            conservative_sell_limit = bid * (
+                Decimal("1") - _d(SELL_IOC_PRICE_BUFFER)
+            )
+            if conservative_sell_limit <= ZERO:
+                raise LiveWorkerError("Ogiltigt konservativt säljpris för positionsräkning.")
+            if _below_exchange_minimum(quantity, conservative_sell_limit, market):
                 residuals += 1
             else:
                 active += 1
