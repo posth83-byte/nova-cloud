@@ -3069,7 +3069,11 @@ function renderTradeDashboard(data){
  const pnlIsPartial=!unrealizedComplete||lockedResiduals.length>0||(Number(performance.unknown_basis_sells)||0)>0;
  $("tradeDailyPnl").textContent=(pnlIsPartial?"":"")+(totalPnlEur>=0?"+":"")+tradeNumber(totalPnlEur,2)+" EUR";
  $("tradeDailyPnl").style.color=totalPnlEur>=0?"#85e6ba":"#ff9b9b";
- $("tradeRealizedPnl").textContent=(pnlIsPartial?"Delvis resultat · låsta/ovärderade innehav ej medräknade · ":"Totalt inkl. orealiserat · ")+"Realiserat: "+tradeNumber(realizedSek/fxRate,2)+" EUR · "+tradeSek(realizedSek);
+ const partialReasons=[];
+ if(!unrealizedComplete||lockedResiduals.length>0)partialReasons.push("låsta/ovärderade innehav");
+ if((Number(performance.unknown_basis_sells)||0)>0)partialReasons.push("försäljningar med okänt anskaffningsvärde");
+ const realizedLabel=hasJournalPnl?"Bokfört netto efter avgifter: ":"Realiserat: ";
+ $("tradeRealizedPnl").textContent=(pnlIsPartial?"Delvis resultat · "+partialReasons.join(" · ")+" ej medräknade · ":"Totalt inkl. orealiserat · ")+realizedLabel+tradeNumber(realizedSek/fxRate,2)+" EUR · "+tradeSek(realizedSek);
  $("tradeUpdatedAt").textContent="Senast uppdaterad: "+tradeTime(data.updated_at)+" · Uppdateras automatiskt varje minut";
  const ordersEnabled=Boolean(data.orders_enabled??team.orders_enabled);
  const buyingEnabled=Boolean(team.buying_enabled??ordersEnabled);
