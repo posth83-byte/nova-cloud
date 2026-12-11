@@ -21,6 +21,8 @@ from trading.intraday_intelligence import (
     build_news_symbol_map, news_priority_adjustment, has_fresh_negative_news,
     should_take_profit_exit, should_exit_on_confirmed_risk,
 )
+from trading.momentum_shadow import run_momentum_shadow_research
+
 from trading.worker import (
     _cross_signal, _momentum_entry_signal, _momentum_entry_diagnostics,
     _momentum_exit_signal, _select_watchlist, MAX_WATCHLIST,
@@ -775,6 +777,22 @@ def _run_monitor_only_tick(
             candles = history.get("candles") or []
             if len(candles) < 37:
                 continue
+            shadow_candles_by_symbol[symbol] = candles
+            spread_pct = market.get("spread_pct")
+            if spread_pct is None:
+                bid = float(market.get("bid") or 0)
+                ask = float(market.get("ask") or 0)
+                spread_pct = (
+                    ((ask - bid) / ((ask + bid) / 2.0) * 100.0)
+                    if bid > 0 and ask >= bid else 0.20
+                )
+            try:
+                spread_value = float(spread_pct)
+                if not __import__("math").isfinite(spread_value) or spread_value > 5.0:
+                    spread_value = 0.20
+            except (TypeError, ValueError, OverflowError):
+                spread_value = 0.20
+            shadow_spread_by_symbol[symbol] = max(0.0, spread_value)
             cursor = int(previous_processed.get(str(symbol)) or 0)
             _, cross_down = _cross_signal(candles, after_timestamp=cursor)
             momentum_exit = _momentum_exit_signal(candles, after_timestamp=cursor)
@@ -849,6 +867,85 @@ def _run_monitor_only_tick(
         "revision": next_revision,
     }
 
+
+
+
+MOMENTUM_SHADOW_RESEARCH_INTERVAL_SECONDS = 3600
+MAX_MOMENTUM_SHADOW_RESEARCH_PAIRS = 3
+
+
+def _maybe_run_momentum_shadow_research(
+    worker: dict[str, Any],
+    entry_checks: list[dict[str, Any]],
+    candles_by_symbol: dict[str, list[dict[str, Any]]],
+    spread_by_symbol: dict[str, float],
+    risk: dict[str, Any],
+    now: datetime,
+) -> dict[str, Any] | None:
+    """Run a bounded paper-only comparison hourly; never touches order paths."""
+    previous = worker.get("last_momentum_shadow_research")
+    last_at = worker.get("last_momentum_shadow_research_at")
+    if last_at:
+        try:
+            last_time = datetime.fromisoformat(str(last_at).replace("Z", "+00:00"))
+            if last_time.tzinfo is None:
+                last_time = last_time.replace(tzinfo=timezone.utc)
+            if (now - last_time).total_seconds() < MOMENTUM_SHADOW_RESEARCH_INTERVAL_SECONDS:
+                return previous if isinstance(previous, dict) else None
+        except (TypeError, ValueError, OverflowError):
+            pass
+
+    def candidate_rank(row: dict[str, Any]) -> tuple[int, float]:
+        metrics = row.get("momentum_metrics") or {}
+        try:
+            momentum = float(metrics.get("momentum_12_pct") or 0)
+        except (TypeError, ValueError, OverflowError):
+            momentum = 0.0
+        return (len(row.get("blockers") or []), -momentum)
+
+    selected = sorted(
+        [row for row in entry_checks if row.get("symbol") in candles_by_symbol],
+        key=candidate_rank,
+    )[:MAX_MOMENTUM_SHADOW_RESEARCH_PAIRS]
+    fee_value = risk.get("fee_rate")
+    slippage_value = risk.get("slippage_rate")
+    fee_rate = float(0.01 if fee_value is None else fee_value)
+    slippage_rate = float(0.0015 if slippage_value is None else slippage_value)
+    results = []
+    for row in selected:
+        symbol = str(row.get("symbol") or "").upper()
+        try:
+            research = run_momentum_shadow_research(
+                candles_by_symbol[symbol],
+                spread_pct=float(spread_by_symbol.get(symbol, 0.20)),
+                fee_rate=fee_rate,
+                slippage_rate=slippage_rate,
+            )
+            results.append({"symbol": symbol, **research})
+        except Exception as exc:
+            results.append({
+                "symbol": symbol,
+                "status": "error",
+                "error": type(exc).__name__,
+                "execution_enabled": False,
+                "orders_enabled": False,
+                "withdrawals_enabled": False,
+            })
+
+    summary = {
+        "generated_at": now.isoformat(),
+        "status": (
+            "completed" if any(item.get("mode") == "paper_shadow_research_only" for item in results)
+            else "error" if results else "no_candidates"
+        ),
+        "execution_enabled": False,
+        "orders_enabled": False,
+        "withdrawals_enabled": False,
+        "pairs": results,
+    }
+    worker["last_momentum_shadow_research_at"] = now.isoformat()
+    worker["last_momentum_shadow_research"] = summary
+    return summary
 
 def run_live_tick() -> dict[str, Any]:
     """Evaluate closed Kraken candles and execute at most one guarded Spot order."""
@@ -1199,6 +1296,8 @@ def run_live_tick() -> dict[str, Any]:
         actions: list[dict[str, Any]] = []
         exit_checks: list[dict[str, Any]] = []
         entry_checks: list[dict[str, Any]] = []
+        shadow_candles_by_symbol: dict[str, list[dict[str, Any]]] = {}
+        shadow_spread_by_symbol: dict[str, float] = {}
         order_sent = False
 
         # Existing holdings are checked first for exits; then the highest
@@ -1644,6 +1743,10 @@ def run_live_tick() -> dict[str, Any]:
         for row in entry_checks:
             for blocker in row.get("blockers") or []:
                 entry_blocker_counts[blocker] = entry_blocker_counts.get(blocker, 0) + 1
+        shadow_research = _maybe_run_momentum_shadow_research(
+            worker, entry_checks, shadow_candles_by_symbol,
+            shadow_spread_by_symbol, risk, now,
+        )
         worker.update({
             "status": "running",
             "monitor_only": False,
@@ -1670,6 +1773,8 @@ def run_live_tick() -> dict[str, Any]:
             "last_actions": actions[-MAX_WATCHLIST:],
             "last_entry_checks": entry_checks[-MAX_LIVE_WATCHLIST:],
             "last_entry_blocker_counts": entry_blocker_counts,
+            "last_momentum_shadow_research": shadow_research,
+            "last_momentum_shadow_research_at": worker.get("last_momentum_shadow_research_at"),
             "last_entry_checks_count": len(entry_checks),
             "last_entry_signal_ready_count": sum(
                 1 for row in entry_checks if row.get("result") == "entry_signal_ready"
