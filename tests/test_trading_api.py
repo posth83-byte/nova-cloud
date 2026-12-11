@@ -39,6 +39,76 @@ class TradingApiTests(unittest.TestCase):
         self.assertEqual(summary["win_rate_pct"], "50.00")
         self.assertEqual(summary["by_pair"][0]["symbol"], "ETH/EUR")
 
+    def test_private_momentum_shadow_research_uses_kraken_cost_assumptions(self):
+        scope = {
+            "type": "http", "http_version": "1.1", "method": "GET",
+            "scheme": "https", "path": "/api/trading/live/research",
+            "raw_path": b"/api/trading/live/research", "query_string": b"",
+            "headers": [], "client": ("test", 1234), "server": ("test", 443),
+        }
+        request = Request(scope)
+        candles = [{"timestamp": 1_700_000_000 + i * 300, "close": 100 + i} for i in range(100)]
+        with (
+            patch.dict("os.environ", {"TRADE_DASHBOARD_TOKEN": "read-only-secret"}),
+            patch.object(api, "load_or_create_live_state", return_value=({"risk": {"fee_rate": "0.01", "slippage_rate": "0.0015"}}, 4)),
+            patch.object(api, "scan_markets", return_value={"markets": [{
+                "symbol": "XBT/EUR", "api_pair": "XXBTZEUR",
+                "min_order_qty": "0.0001", "min_cost_quote": "0.45",
+                "spread_pct": 0.12,
+            }]}),
+            patch.object(api, "fetch_ohlc_candles", return_value={"candles": candles, "interval_minutes": 5}) as fetch_candles,
+            patch.object(api, "run_momentum_shadow_research", return_value={
+                "mode": "paper_shadow_research_only",
+                "execution_enabled": False,
+                "orders_enabled": False,
+                "withdrawals_enabled": False,
+                "sample": {"candles": 100},
+                "assumptions": {"fee_rate_per_side": 0.01, "spread_pct": 0.12, "slippage_rate_per_side": 0.0015},
+                "variants": {},
+                "note": "No orders.",
+            }) as research,
+        ):
+            result = asyncio.run(api.live_momentum_shadow_research(
+                request, symbol="XBT/EUR", x_trade_dashboard_token="read-only-secret"
+            ))
+
+        self.assertEqual(result["symbol"], "XBT/EUR")
+        self.assertFalse(result["research"]["orders_enabled"])
+        fetch_candles.assert_called_once()
+        research.assert_called_once_with(
+            candles, spread_pct=0.12, fee_rate=0.01, slippage_rate=0.0015
+        )
+
+    def test_private_momentum_shadow_research_rejects_missing_dashboard_key(self):
+        scope = {
+            "type": "http", "http_version": "1.1", "method": "GET",
+            "scheme": "https", "path": "/api/trading/live/research",
+            "raw_path": b"/api/trading/live/research", "query_string": b"",
+            "headers": [], "client": ("test", 1234), "server": ("test", 443),
+        }
+        request = Request(scope)
+        with patch.dict("os.environ", {"TRADE_DASHBOARD_TOKEN": "read-only-secret"}):
+            with self.assertRaises(HTTPException) as raised:
+                asyncio.run(api.live_momentum_shadow_research(
+                    request, symbol="XBT/EUR", x_trade_dashboard_token=None
+                ))
+        self.assertEqual(raised.exception.status_code, 401)
+
+    def test_private_momentum_shadow_research_rejects_non_eur_pairs(self):
+        scope = {
+            "type": "http", "http_version": "1.1", "method": "GET",
+            "scheme": "https", "path": "/api/trading/live/research",
+            "raw_path": b"/api/trading/live/research", "query_string": b"",
+            "headers": [], "client": ("test", 1234), "server": ("test", 443),
+        }
+        request = Request(scope)
+        with patch.dict("os.environ", {"TRADE_DASHBOARD_TOKEN": "read-only-secret"}):
+            with self.assertRaises(HTTPException) as raised:
+                asyncio.run(api.live_momentum_shadow_research(
+                    request, symbol="XBT/USD", x_trade_dashboard_token="read-only-secret"
+                ))
+        self.assertEqual(raised.exception.status_code, 400)
+
     def test_live_dashboard_requires_separate_read_key(self):
         with patch.dict("os.environ", {"TRADE_DASHBOARD_TOKEN": "read-only-secret"}):
             with self.assertRaises(HTTPException) as raised:

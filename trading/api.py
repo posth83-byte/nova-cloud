@@ -19,6 +19,7 @@ from trading.paper_engine import (
 )
 from trading.paper_store import PaperStoreError, load_or_create, save_state
 from trading.backtest import run_sma_backtest
+from trading.momentum_shadow import run_momentum_shadow_research
 from trading.strategy import StrategyDataError, build_strategy_preview, fetch_eur_sek_rate
 from trading.worker import run_paper_tick
 from trading.opportunity_radar import rank_opportunities
@@ -812,6 +813,67 @@ async def live_dashboard_chart(
         return fetch_chart_candles(pair, interval, limit)
     except (ValueError, KrakenPublicAPIError) as exc:
         raise HTTPException(status_code=502, detail="Kursgrafen kunde inte hämtas från Kraken just nu.") from exc
+
+
+@router.get("/live/research")
+async def live_momentum_shadow_research(
+    request: Request,
+    symbol: str = Query(..., min_length=4, max_length=24),
+    x_trade_dashboard_token: str | None = Header(default=None),
+):
+    """Run a private, read-only, fee-aware paper study for one Kraken EUR pair."""
+    _dashboard_guard(
+        x_trade_dashboard_token,
+        request.cookies.get("trade_dashboard_session"),
+    )
+    normalized = str(symbol or "").strip().upper()
+    base, separator, quote = normalized.partition("/")
+    if (
+        not separator or quote != "EUR" or not base
+        or not all(char.isalnum() or char in ".-_" for char in base)
+    ):
+        raise HTTPException(status_code=400, detail="Ange ett giltigt Kraken-par i EUR, exempelvis XBT/EUR.")
+    try:
+        state, _ = load_or_create_live_state()
+        markets = scan_markets(
+            quote="EUR", limit=1, include_symbols=[normalized]
+        ).get("markets") or []
+        market = next(
+            (row for row in markets if str(row.get("symbol") or "").upper() == normalized),
+            None,
+        )
+        if not market:
+            raise HTTPException(status_code=404, detail="Marknaden finns inte i Krakens EUR-lista.")
+        candle_data = fetch_ohlc_candles(
+            normalized,
+            interval=5,
+            api_pair=market.get("api_pair"),
+            min_order_qty=market.get("min_order_qty"),
+            min_cost_eur=market.get("min_cost_quote"),
+        )
+        risk = state.get("risk") or {}
+        spread_pct = float(market.get("spread_pct") or 0.20)
+        fee_rate = float(risk.get("fee_rate") or 0.01)
+        slippage_rate = float(risk.get("slippage_rate") or 0.0015)
+        research = run_momentum_shadow_research(
+            candle_data.get("candles") or [],
+            spread_pct=spread_pct,
+            fee_rate=fee_rate,
+            slippage_rate=slippage_rate,
+        )
+        return {
+            "symbol": normalized,
+            "interval_minutes": candle_data.get("interval_minutes", 5),
+            "research": research,
+        }
+    except HTTPException:
+        raise
+    except LiveStoreError as exc:
+        raise HTTPException(status_code=503, detail="Trade AI-inställningarna kunde inte läsas.") from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except KrakenPublicAPIError as exc:
+        raise HTTPException(status_code=502, detail="Krakens historiska marknadsdata kunde inte hämtas.") from exc
 
 
 @router.get("/live/status")
