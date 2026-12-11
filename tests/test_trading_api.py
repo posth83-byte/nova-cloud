@@ -17,6 +17,28 @@ from trading.paper_engine import create_initial_state
 
 
 class TradingApiTests(unittest.TestCase):
+    def test_trade_history_performance_is_fee_aware_and_excludes_unknown_basis(self):
+        events = [
+            {"pair": "XBT/EUR", "side": "buy", "fee_sek": "1.00"},
+            {"pair": "XBT/EUR", "side": "sell", "fee_sek": "1.00",
+             "realized_pnl_sek": "3.00", "realized_pnl_status": "known"},
+            {"pair": "ETH/EUR", "side": "sell", "fee_sek": "0.50",
+             "realized_pnl_sek": "-2.00", "realized_pnl_status": "known"},
+            {"pair": "SOL/EUR", "side": "sell", "fee_sek": "0.25",
+             "realized_pnl_sek": None, "realized_pnl_status": "unknown"},
+        ]
+        summary = api._trade_history_performance(events)
+        self.assertEqual(summary["buy_fills"], 1)
+        self.assertEqual(summary["sell_fills"], 3)
+        self.assertEqual(summary["known_realized_sells"], 2)
+        self.assertEqual(summary["unknown_basis_sells"], 1)
+        self.assertEqual(summary["profitable_sells"], 1)
+        self.assertEqual(summary["losing_sells"], 1)
+        self.assertEqual(summary["realized_pnl_sek_after_fees"], "1.00")
+        self.assertEqual(summary["recorded_fees_sek"], "2.75")
+        self.assertEqual(summary["win_rate_pct"], "50.00")
+        self.assertEqual(summary["by_pair"][0]["symbol"], "ETH/EUR")
+
     def test_live_dashboard_requires_separate_read_key(self):
         with patch.dict("os.environ", {"TRADE_DASHBOARD_TOKEN": "read-only-secret"}):
             with self.assertRaises(HTTPException) as raised:

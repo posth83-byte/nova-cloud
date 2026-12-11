@@ -788,6 +788,10 @@ header .sub{color:#d6a19a}
 .trade-status{display:inline-flex;align-items:center;gap:5px;color:#8ce9bc;font-size:9px}
 .trade-warning{margin-top:10px;padding:10px;border:1px solid #8a653d;border-radius:8px;background:#281d13;color:#ffce9d;font-size:9px;line-height:1.5}
 .trade-history-row small{display:block;color:#819bad;font-size:8px;margin-top:3px}.trade-history-row .buy{color:#85e6ba}.trade-history-row .sell{color:#ffb27d}
+.trade-performance-row{display:flex;align-items:center;justify-content:space-between;gap:9px;padding:8px 0;border-top:1px solid #22394a;font-size:9px}
+.trade-performance-row:first-child{border-top:0}.trade-performance-row b{color:#e8f4fc}.trade-performance-row span{color:#9db6c6;text-align:right;font-variant-numeric:tabular-nums}
+.trade-performance-row .positive{color:#85e6ba}.trade-performance-row .negative{color:#ff9b9b}
+.trade-performance-heading{margin:10px 0 4px;color:#8ea8b9;font-size:8px;letter-spacing:1px}
 .trade-room-link{position:relative;z-index:1;display:block;width:100%;margin:14px 0 0;padding:13px;border:1px solid #f2a16d;border-radius:10px;background:linear-gradient(90deg,#713719,#a94f20);color:#fff4ec;font-weight:800;font-size:10px;letter-spacing:1.5px}
 @media(max-width:760px){.trade-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.trade-grid{grid-template-columns:1fr}.trade-view{padding:12px 9px 32px}.trade-metric{padding:12px}.trade-panel{padding:12px}}
 @media(max-width:360px){.trade-metrics{gap:7px}.trade-metric strong{font-size:16px}}
@@ -1324,7 +1328,7 @@ ox-spelutvecklare. Från spelidé och värld till Luau-kod, system, testning och
 <div class="trade-dashboard" id="tradeDashboardContent" hidden>
 <div class="trade-dashboard-head"><span id="tradeUpdatedAt">Väntar på kontodata…</span><span class="trade-status" id="tradeWorkerStatus">● KONTROLLERAR TEAMET</span><button class="trade-lock" type="button" onclick="lockTradeDashboard()">LÅS</button></div>
 <div class="trade-metrics"><div class="trade-metric primary"><small>HELA KRAKEN-KONTOT · TOTALT VÄRDE</small><strong id="tradeTotalValue">—</strong><em id="tradeTotalValueSek">Väntar på verifierat kontosaldo…</em></div><div class="trade-metric"><small>TILLGÄNGLIGT FÖR TRADE AI</small><strong id="tradeAvailable">—</strong><em id="tradeAvailableEur"></em></div><div class="trade-metric"><small>INVESTERAT</small><strong id="tradeInvested">—</strong><em id="tradePositionCount"></em></div><div class="trade-metric"><small>TOTALT RESULTAT</small><strong id="tradeDailyPnl">—</strong><em id="tradeRealizedPnl"></em></div></div>
-<div class="trade-grid"><section class="trade-panel"><h3>AKTIVA INNEHAV</h3><div id="tradePositions"></div><h3>ORDER & AFFÄRER</h3><div id="tradeHistory"></div></section><section class="trade-panel"><h3>KRAKEN / SALDO PER TILLGÅNG</h3><div id="tradeAssets"></div><div id="tradeValuationWarning"></div><h3>MÖJLIGHETSRADAR</h3><div id="tradeRadar"></div><h3>NYHETSINTELLIGENS · SENASTE 72H</h3><div id="tradeNewsRadar"></div><h3>SYSTEM & RISKKONTROLL</h3><div id="tradeSystemInfo"></div></section></div></div></section>
+<div class="trade-grid"><section class="trade-panel"><h3>AKTIVA INNEHAV</h3><div id="tradePositions"></div><h3>ORDER & AFFÄRER</h3><div id="tradeHistory"></div></section><section class="trade-panel"><h3>KRAKEN / SALDO PER TILLGÅNG</h3><div id="tradeAssets"></div><div id="tradeValuationWarning"></div><h3>MÖJLIGHETSRADAR</h3><div id="tradeRadar"></div><h3>NYHETSINTELLIGENS · SENASTE 72H</h3><div id="tradeNewsRadar"></div><h3>RESULTATANALYS · BOKFÖRDA AFFÄRER</h3><div id="tradePerformance"></div><h3>SYSTEM & RISKKONTROLL</h3><div id="tradeSystemInfo"></div></section></div></div></section>
 <div class="system-footer">JARVIS × NOVA × WEBMASTER<br>PRIVATE ARTIFICIAL INTELLIGENCE NETWORK<br>ALL SYSTEMS CONNECTED THROUGH NOVA CLOUD</div>
 </main>
 
@@ -3055,13 +3059,21 @@ function renderTradeDashboard(data){
  $("tradePositionCount").textContent=positions.length+" aktiva innehav · "+lockedResiduals.length+" låsta restinnehav · "+tradeSek(investedSek)+" investerat";
  const unrealizedComplete=positions.every(p=>p.unrealized_pnl_sek!==null&&p.unrealized_pnl_sek!==undefined);
  const unrealizedSek=positions.reduce((sum,p)=>sum+(p.unrealized_pnl_sek===null||p.unrealized_pnl_sek===undefined?0:(Number(p.unrealized_pnl_sek)||0)),0);
- const realizedSek=Number(team.realized_pnl_sek)||0;
+ const performance=team.performance||{};
+ const hasJournalPnl=Number(performance.known_realized_sells)>0;
+ const realizedSek=hasJournalPnl
+  ?(Number(performance.realized_pnl_sek_after_fees)||0)
+  :(Number(team.realized_pnl_sek)||0);
  const totalPnlSek=realizedSek+unrealizedSek;
  const totalPnlEur=totalPnlSek/fxRate;
- const pnlIsPartial=!unrealizedComplete||lockedResiduals.length>0;
+ const pnlIsPartial=!unrealizedComplete||lockedResiduals.length>0||(Number(performance.unknown_basis_sells)||0)>0;
  $("tradeDailyPnl").textContent=(pnlIsPartial?"":"")+(totalPnlEur>=0?"+":"")+tradeNumber(totalPnlEur,2)+" EUR";
  $("tradeDailyPnl").style.color=totalPnlEur>=0?"#85e6ba":"#ff9b9b";
- $("tradeRealizedPnl").textContent=(pnlIsPartial?"Delvis resultat · låsta/ovärderade innehav ej medräknade · ":"Totalt inkl. orealiserat · ")+"Realiserat: "+tradeNumber(realizedSek/fxRate,2)+" EUR · "+tradeSek(realizedSek);
+ const partialReasons=[];
+ if(!unrealizedComplete||lockedResiduals.length>0)partialReasons.push("låsta/ovärderade innehav");
+ if((Number(performance.unknown_basis_sells)||0)>0)partialReasons.push("försäljningar med okänt anskaffningsvärde");
+ const realizedLabel=hasJournalPnl?"Bokfört netto efter avgifter: ":"Realiserat: ";
+ $("tradeRealizedPnl").textContent=(pnlIsPartial?"Delvis resultat · "+partialReasons.join(" · ")+" ej medräknade · ":"Totalt inkl. orealiserat · ")+realizedLabel+tradeNumber(realizedSek/fxRate,2)+" EUR · "+tradeSek(realizedSek);
  $("tradeUpdatedAt").textContent="Senast uppdaterad: "+tradeTime(data.updated_at)+" · Uppdateras automatiskt varje minut";
  const ordersEnabled=Boolean(data.orders_enabled??team.orders_enabled);
  const buyingEnabled=Boolean(team.buying_enabled??ordersEnabled);
@@ -3069,7 +3081,7 @@ function renderTradeDashboard(data){
  const sellOnly=ordersEnabled&&(Boolean(team.sell_only_mode)||(!buyingEnabled&&sellingEnabled));
  $("tradeWorkerStatus").textContent=team.emergency_stop?"● NÖDSTOPP":sellOnly?"● LIVE · ENDAST SÄLJ":ordersEnabled?"● LIVEORDER AKTIVA":team.live_enabled?"● LIVE PÅ · ORDER SPÄRRADE":"● LIVEHANDEL PAUSAD";
  $("tradeWorkerStatus").style.color=team.emergency_stop?"#ff8b8b":sellOnly?"#ffca91":ordersEnabled?"#8ce9bc":"#ffca91";
- renderTradeAssets(account,positions,fxRate);renderTradePositions(positions,account.assets||[],fxRate,lockedResiduals);renderTradeHistory(team,account);renderTradeRadar(data.opportunities||[]);renderTradeNews(data.news_intelligence||{});
+ renderTradeAssets(account,positions,fxRate);renderTradePositions(positions,account.assets||[],fxRate,lockedResiduals);renderTradeHistory(team,account);renderTradePerformance(performance);renderTradeRadar(data.opportunities||[]);renderTradeNews(data.news_intelligence||{});
  const worker=team.worker||{},risk=team.risk||{};
  $("tradeSystemInfo").innerHTML=
   "<div>Senaste lyckade körning: <b>"+tradeEscape(tradeTime(worker.last_success_at))+"</b></div>"+
@@ -3285,6 +3297,46 @@ function renderTradeNews(news){
   }
   target.append(row);
  });
+}
+function renderTradePerformance(performance){
+ const target=$("tradePerformance");
+ if(!target)return;
+ target.replaceChildren();
+ const known=Number(performance?.known_realized_sells)||0;
+ if(!known){
+  target.textContent="Inväntar bokförda försäljningar med känt anskaffningsvärde.";
+  return;
+ }
+ const pnl=Number(performance.realized_pnl_sek_after_fees)||0;
+ const metrics=[
+  ["Känt realiserat netto",tradeSek(pnl),pnl>=0?"positive":"negative"],
+  ["Vinstfrekvens",tradeNumber(performance.win_rate_pct,1)+"%",""],
+  ["Vinster / förluster",(Number(performance.profitable_sells)||0)+" / "+(Number(performance.losing_sells)||0),""],
+  ["Registrerade avgifter",tradeSek(performance.recorded_fees_sek),""],
+  ["Okänt anskaffningsvärde",String(Number(performance.unknown_basis_sells)||0),""]
+ ];
+ metrics.forEach(([label,value,tone])=>{
+  const row=document.createElement("div");row.className="trade-performance-row";
+  const name=document.createElement("b");name.textContent=label;
+  const amount=document.createElement("span");amount.textContent=value;
+  if(tone)amount.classList.add(tone);
+  row.append(name,amount);target.append(row);
+ });
+ const pairs=Array.isArray(performance.by_pair)?performance.by_pair:[];
+ if(pairs.length){
+  const heading=document.createElement("div");heading.className="trade-performance-heading";
+  heading.textContent="RESULTAT PER VALUTAPAR · SVAGAST FÖRST";
+  target.append(heading);
+  pairs.slice(0,8).forEach(pair=>{
+   const value=Number(pair.realized_pnl_sek_after_fees)||0;
+   const row=document.createElement("div");row.className="trade-performance-row";
+   const name=document.createElement("b");name.textContent=String(pair.symbol||"Okänt par");
+   const amount=document.createElement("span");
+   amount.textContent=(value>0?"+":"")+tradeSek(value);
+   amount.classList.add(value>=0?"positive":"negative");
+   row.append(name,amount);target.append(row);
+  });
+ }
 }
 function renderTradeRadar(candidates){
  const target=$("tradeRadar");target.replaceChildren();
