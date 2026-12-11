@@ -1111,6 +1111,7 @@ def run_live_tick() -> dict[str, Any]:
         markets_scanned = 0
         actions: list[dict[str, Any]] = []
         exit_checks: list[dict[str, Any]] = []
+        entry_checks: list[dict[str, Any]] = []
         order_sent = False
 
         # Existing holdings are checked first for exits; then the highest
@@ -1183,11 +1184,40 @@ def run_live_tick() -> dict[str, Any]:
                     take_profit_exit=take_profit_exit,
                     risk_exit=risk_exit,
                 ))
+            momentum_entry = (
+                not position and _momentum_entry_signal(
+                    candles, after_timestamp=last_processed
+                )
+            )
+            cost_edge = not position and _live_entry_has_cost_edge(candles)
+            if not position:
+                closes = []
+                for candle in candles:
+                    try:
+                        close = float(candle["close"])
+                        if close > 0 and __import__("math").isfinite(close):
+                            closes.append(close)
+                    except (KeyError, TypeError, ValueError, OverflowError):
+                        continue
+                hourly_momentum_pct = (
+                    round(((closes[-1] / closes[-13]) - 1.0) * 100.0, 3)
+                    if len(closes) >= 13 else None
+                )
+                entry_checks.append({
+                    "symbol": symbol,
+                    "momentum_signal": bool(momentum_entry),
+                    "cost_edge": bool(cost_edge),
+                    "hourly_momentum_pct": hourly_momentum_pct,
+                    "required_hourly_momentum_pct": MIN_LIVE_HOURLY_MOMENTUM_PCT,
+                    "result": (
+                        "entry_signal_ready" if momentum_entry and cost_edge
+                        else "waiting_for_cost_edge" if momentum_entry
+                        else "waiting_for_momentum_confirmation"
+                    ),
+                })
             side = (
                 "sell" if position and (take_profit_exit or risk_exit)
-                else "buy" if not position and _momentum_entry_signal(
-                    candles, after_timestamp=last_processed
-                ) and _live_entry_has_cost_edge(candles)
+                else "buy" if momentum_entry and cost_edge
                 else None
             )
             if side is None:
@@ -1521,6 +1551,17 @@ def run_live_tick() -> dict[str, Any]:
             "processed_candles": dict(list(processed.items())[-100:]),
             "market_scan_at": dict(list(market_scan_at.items())[-150:]),
             "last_actions": actions[-MAX_WATCHLIST:],
+            "last_entry_checks": entry_checks[-MAX_LIVE_WATCHLIST:],
+            "last_entry_checks_count": len(entry_checks),
+            "last_entry_signal_ready_count": sum(
+                1 for row in entry_checks if row.get("result") == "entry_signal_ready"
+            ),
+            "last_entry_waiting_for_cost_edge_count": sum(
+                1 for row in entry_checks if row.get("result") == "waiting_for_cost_edge"
+            ),
+            "last_entry_waiting_for_momentum_count": sum(
+                1 for row in entry_checks if row.get("result") == "waiting_for_momentum_confirmation"
+            ),
             "last_position_exit_checks": exit_checks[-MAX_OPEN_POSITIONS:],
             "last_position_exit_checks_at": now.isoformat() if exit_checks else worker.get("last_position_exit_checks_at"),
             "last_equity_sek": format(_round_money(equity), "f"),
