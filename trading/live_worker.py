@@ -210,6 +210,64 @@ def _below_exchange_minimum(quantity: Decimal, limit_price: Decimal, market: dic
     min_cost = _d(market.get("min_cost_quote") or 0)
     return quantity <= ZERO or quantity < min_qty or quantity * limit_price < min_cost
 
+
+def _position_slot_counts(
+    positions: dict[str, Any],
+    markets: list[dict[str, Any]] | dict[str, dict[str, Any]],
+    pending_symbols: set[str] | list[str] | tuple[str, ...] = (),
+) -> dict[str, int]:
+    """Count only positions that can meet Kraken's current sell minimum.
+
+    Dust remains in the ledger and exit surveillance, but it does not consume
+    an active trading slot. Missing/invalid market data and pending orders are
+    counted as occupied so uncertainty can never create extra buying capacity.
+    """
+    market_by_symbol = (
+        {str(key).upper(): value for key, value in markets.items()}
+        if isinstance(markets, dict)
+        else {
+            str(row.get("symbol") or "").upper(): row
+            for row in markets if isinstance(row, dict)
+        }
+    )
+    pending = {str(symbol).upper() for symbol in pending_symbols}
+    active = 0
+    residuals = 0
+    unknown = 0
+    for symbol, position in positions.items():
+        key = str(symbol).upper()
+        if key in pending:
+            active += 1
+            unknown += 1
+            continue
+        market = market_by_symbol.get(key)
+        try:
+            if not isinstance(position, dict) or not isinstance(market, dict):
+                raise LiveWorkerError("Position eller marknadsdata saknas.")
+            quantity = _d(position.get("quantity"))
+            bid = _d(market.get("bid"))
+            if "min_order_qty" not in market or "min_cost_quote" not in market:
+                raise LiveWorkerError("Krakens minsta orderkrav saknas.")
+            min_qty = _d(market.get("min_order_qty"))
+            min_cost = _d(market.get("min_cost_quote"))
+            if (
+                quantity < ZERO or bid <= ZERO or min_qty < ZERO
+                or min_cost < ZERO or (min_qty <= ZERO and min_cost <= ZERO)
+            ):
+                raise LiveWorkerError("Ogiltiga marknadsminimum för positionsräkning.")
+            if _below_exchange_minimum(quantity, bid, market):
+                residuals += 1
+            else:
+                active += 1
+        except (TypeError, ValueError, ArithmeticError, LiveWorkerError):
+            active += 1
+            unknown += 1
+    return {
+        "active_position_count": active,
+        "untradeable_residual_count": residuals,
+        "unknown_position_count": unknown,
+    }
+
 def _sell_minimum_blocker(
     quantity: Decimal, limit_price: Decimal, market: dict[str, Any]
 ) -> dict[str, str]:
@@ -1029,6 +1087,9 @@ def run_live_tick() -> dict[str, Any]:
                 "orders_enabled": False, "withdrawals_enabled": False,
             }
         positions = dict(state.get("positions") or {})
+        position_slot_summary = _position_slot_counts(
+            positions, by_symbol, pending_symbols
+        )
         equity = available_sek + sum(
             _d(item["quantity"]) * marks[symbol]
             for symbol, item in positions.items()
@@ -1311,8 +1372,12 @@ def run_live_tick() -> dict[str, Any]:
                 raise LiveWorkerError("Kraken saknar giltig API-paridentifierare.")
             base_asset = str(market.get("base_asset") or "")
             if side == "buy":
-                if len(positions) >= MAX_OPEN_POSITIONS:
-                    actions.append({"symbol": symbol, "result": "max_positions"})
+                if position_slot_summary["active_position_count"] >= MAX_OPEN_POSITIONS:
+                    actions.append({
+                        "symbol": symbol,
+                        "result": "max_positions",
+                        **position_slot_summary,
+                    })
                     continue
                 remaining_cap = max(ZERO, equity - exposure)
                 spend_budget = min(available_sek, remaining_cap)
@@ -1624,6 +1689,7 @@ def run_live_tick() -> dict[str, Any]:
                 if minimum_buy_budget_eur is not None else None
             ),
             "last_exchange_holdings_reconciled": sorted(imported_holdings),
+            "last_position_slot_summary": position_slot_summary,
             "region_restricted_assets": sorted(region_restricted_assets),
         })
         state["worker"] = worker
@@ -1647,6 +1713,7 @@ def run_live_tick() -> dict[str, Any]:
             "last_blocker": last_blocker,
             # Read-only entry diagnostics make scheduler output explain why
             # the live worker is waiting, without changing trading decisions.
+            "position_slots": position_slot_summary,
             "entry_checks": {
                 "evaluated": len(entry_checks),
                 "signal_ready": sum(1 for row in entry_checks if row.get("result") == "entry_signal_ready"),
