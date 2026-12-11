@@ -3313,7 +3313,7 @@ function renderTradePerformance(performance){
   ["Vinstfrekvens",tradeNumber(performance.win_rate_pct,1)+"%",""],
   ["Vinster / förluster",(Number(performance.profitable_sells)||0)+" / "+(Number(performance.losing_sells)||0),""],
   ["Registrerade avgifter",tradeSek(performance.recorded_fees_sek),""],
-  ["Okänt anskaffningsvärde",String(Number(performance.unknown_basis_sells)||0),"")
+  ["Okänt anskaffningsvärde",String(Number(performance.unknown_basis_sells)||0),""]
  ];
  metrics.forEach(([label,value,tone])=>{
   const row=document.createElement("div");row.className="trade-performance-row";
