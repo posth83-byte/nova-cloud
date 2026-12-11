@@ -6,6 +6,7 @@ paper ledger. It has no private exchange client and cannot place live orders.
 from __future__ import annotations
 
 from datetime import datetime, timezone
+import math
 from decimal import Decimal
 from typing import Any
 
@@ -161,6 +162,124 @@ def _momentum_entry_signal(
         and volatility <= 2.5
         and 0.0 <= distance_from_fast <= 2.0
     )
+
+
+def _momentum_entry_diagnostics(
+    candles: list[dict[str, Any]],
+    *,
+    after_timestamp: int = 0,
+) -> dict[str, Any]:
+    """Explain every live-entry momentum condition without authorizing an order."""
+    clean = []
+    invalid_candles = 0
+    for row in candles:
+        try:
+            timestamp = int(row["timestamp"])
+            close = float(row["close"])
+        except (KeyError, TypeError, ValueError, OverflowError):
+            invalid_candles += 1
+            continue
+        if timestamp > 0 and close > 0 and math.isfinite(close):
+            clean.append((timestamp, close))
+        else:
+            invalid_candles += 1
+    clean.sort(key=lambda item: item[0])
+    dedup = {timestamp: close for timestamp, close in clean}
+    clean = [(timestamp, dedup[timestamp]) for timestamp in sorted(dedup)]
+    base_metrics = {
+        "closed_candles": len(clean),
+        "invalid_candles": invalid_candles,
+        "last_closed_timestamp": clean[-1][0] if clean else None,
+    }
+    if len(clean) < 37:
+        return {
+            "eligible": False,
+            "reasons": ["insufficient_closed_candles"],
+            "metrics": base_metrics,
+        }
+    if clean[-1][0] <= int(after_timestamp or 0):
+        return {
+            "eligible": False,
+            "reasons": ["no_new_closed_candle"],
+            "metrics": base_metrics,
+        }
+
+    closes = [close for _, close in clean]
+
+    def ema(values: list[float], period: int) -> float:
+        alpha = 2.0 / (period + 1.0)
+        value = sum(values[:period]) / period
+        for price in values[period:]:
+            value = alpha * price + (1.0 - alpha) * value
+        return value
+
+    changes = [
+        closes[index] - closes[index - 1]
+        for index in range(len(closes) - 14, len(closes))
+    ]
+    gains = sum(max(change, 0.0) for change in changes) / 14.0
+    losses = sum(max(-change, 0.0) for change in changes) / 14.0
+    rsi = (
+        100.0 if losses <= 0
+        else 100.0 - (100.0 / (1.0 + gains / losses))
+    )
+    fast = ema(closes, 12)
+    slow = ema(closes, 36)
+    last = closes[-1]
+    momentum_3 = ((last / closes[-4]) - 1.0) * 100.0
+    momentum_6 = ((last / closes[-7]) - 1.0) * 100.0
+    momentum_12 = ((last / closes[-13]) - 1.0) * 100.0
+    distance_from_fast = ((last / fast) - 1.0) * 100.0 if fast > 0 else 999.0
+    recent_returns = [
+        ((closes[index] / closes[index - 1]) - 1.0) * 100.0
+        for index in range(len(closes) - 12, len(closes))
+    ]
+    mean_return = sum(recent_returns) / len(recent_returns)
+    volatility = (
+        sum((value - mean_return) ** 2 for value in recent_returns)
+        / len(recent_returns)
+    ) ** 0.5
+    positive_bars_6 = sum(value > 0 for value in recent_returns[-6:])
+
+    reasons = []
+    if losses <= 0:
+        reasons.append("rsi_has_no_negative_changes")
+    if fast <= slow * 1.0005:
+        reasons.append("ema12_not_above_ema36")
+    if last <= fast:
+        reasons.append("close_not_above_ema12")
+    if not 48.0 <= rsi <= 72.0:
+        reasons.append("rsi_outside_48_72")
+    if not 0.15 <= momentum_3 <= 4.0:
+        reasons.append("momentum_3_outside_0_15_4_pct")
+    if not 0.65 <= momentum_6 <= 6.0:
+        reasons.append("momentum_6_outside_0_65_6_pct")
+    if momentum_12 < 1.50:
+        reasons.append("momentum_12_below_1_5_pct")
+    if positive_bars_6 < 4:
+        reasons.append("fewer_than_4_positive_bars_in_last_6")
+    if volatility > 2.5:
+        reasons.append("volatility_above_2_5_pct")
+    if not 0.0 <= distance_from_fast <= 2.0:
+        reasons.append("distance_from_ema12_outside_0_2_pct")
+
+    return {
+        "eligible": not reasons,
+        "reasons": reasons,
+        "metrics": {
+            **base_metrics,
+            "rsi": round(rsi, 3),
+            "ema12": round(fast, 8),
+            "ema36": round(slow, 8),
+            "close": round(last, 8),
+            "momentum_3_pct": round(momentum_3, 3),
+            "momentum_6_pct": round(momentum_6, 3),
+            "momentum_12_pct": round(momentum_12, 3),
+            "positive_bars_6": positive_bars_6,
+            "volatility_pct": round(volatility, 3),
+            "distance_from_ema12_pct": round(distance_from_fast, 3),
+        },
+    }
 
 
 def _momentum_exit_signal(

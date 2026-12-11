@@ -22,8 +22,8 @@ from trading.intraday_intelligence import (
     should_take_profit_exit, should_exit_on_confirmed_risk,
 )
 from trading.worker import (
-    _cross_signal, _momentum_entry_signal, _momentum_exit_signal,
-    _select_watchlist, MAX_WATCHLIST,
+    _cross_signal, _momentum_entry_signal, _momentum_entry_diagnostics,
+    _momentum_exit_signal, _select_watchlist, MAX_WATCHLIST,
 )
 from trading.kraken_private import (
     KrakenPrivateAPIError,
@@ -1210,6 +1210,12 @@ def run_live_tick() -> dict[str, Any]:
                     candles, after_timestamp=last_processed
                 )
             )
+            momentum_diagnostics = (
+                _momentum_entry_diagnostics(
+                    candles, after_timestamp=last_processed
+                )
+                if not position else {}
+            )
             cost_edge = not position and _live_entry_has_cost_edge(candles)
             if not position:
                 closes = []
@@ -1224,12 +1230,28 @@ def run_live_tick() -> dict[str, Any]:
                     round(((closes[-1] / closes[-13]) - 1.0) * 100.0, 3)
                     if len(closes) >= 13 else None
                 )
+                momentum_blockers = list(momentum_diagnostics.get("reasons") or [])
+                cost_edge_blocker = None
+                if not cost_edge:
+                    cost_edge_blocker = (
+                        "hourly_momentum_unavailable"
+                        if hourly_momentum_pct is None
+                        else "hourly_momentum_below_2_5_pct"
+                        if hourly_momentum_pct < MIN_LIVE_HOURLY_MOMENTUM_PCT
+                        else "hourly_cost_edge_check_failed"
+                    )
+                blockers = momentum_blockers + (
+                    [cost_edge_blocker] if cost_edge_blocker else []
+                )
                 entry_checks.append({
                     "symbol": symbol,
                     "momentum_signal": bool(momentum_entry),
                     "cost_edge": bool(cost_edge),
                     "hourly_momentum_pct": hourly_momentum_pct,
                     "required_hourly_momentum_pct": MIN_LIVE_HOURLY_MOMENTUM_PCT,
+                    "momentum_blockers": momentum_blockers,
+                    "momentum_metrics": momentum_diagnostics.get("metrics") or {},
+                    "blockers": blockers,
                     "result": (
                         "entry_signal_ready" if momentum_entry and cost_edge
                         else "waiting_for_cost_edge" if momentum_entry
@@ -1548,6 +1570,10 @@ def run_live_tick() -> dict[str, Any]:
             last_blocker = "signal_blocked_by_position_or_exchange_minimum"
         else:
             last_blocker = "no_entry_or_exit_signal_on_latest_closed_candles"
+        entry_blocker_counts: dict[str, int] = {}
+        for row in entry_checks:
+            for blocker in row.get("blockers") or []:
+                entry_blocker_counts[blocker] = entry_blocker_counts.get(blocker, 0) + 1
         worker.update({
             "status": "running",
             "monitor_only": False,
@@ -1573,6 +1599,7 @@ def run_live_tick() -> dict[str, Any]:
             "market_scan_at": dict(list(market_scan_at.items())[-150:]),
             "last_actions": actions[-MAX_WATCHLIST:],
             "last_entry_checks": entry_checks[-MAX_LIVE_WATCHLIST:],
+            "last_entry_blocker_counts": entry_blocker_counts,
             "last_entry_checks_count": len(entry_checks),
             "last_entry_signal_ready_count": sum(
                 1 for row in entry_checks if row.get("result") == "entry_signal_ready"
@@ -1625,6 +1652,7 @@ def run_live_tick() -> dict[str, Any]:
                 "signal_ready": sum(1 for row in entry_checks if row.get("result") == "entry_signal_ready"),
                 "waiting_for_cost_edge": sum(1 for row in entry_checks if row.get("result") == "waiting_for_cost_edge"),
                 "waiting_for_momentum_confirmation": sum(1 for row in entry_checks if row.get("result") == "waiting_for_momentum_confirmation"),
+                "blocker_counts": entry_blocker_counts,
             },
             "revision": revision, "orders_enabled": True,
             "trading_mode": (
