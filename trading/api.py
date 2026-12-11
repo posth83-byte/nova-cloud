@@ -504,15 +504,15 @@ def _trade_history_performance(events: list[dict[str, Any]]) -> dict[str, Any]:
     for row in pair_rows.values():
         by_pair.append({
             **row,
-            "realized_pnl_sek_after_fees": str(row["realized_pnl_sek_after_fees"].quantize(CENT)),
-            "recorded_fees_sek": str(row["recorded_fees_sek"].quantize(CENT)),
+            "realized_pnl_sek_after_fees": str(row["realized_pnl_sek_after_fees"].quantize(Decimal("0.01"))),
+            "recorded_fees_sek": str(row["recorded_fees_sek"].quantize(Decimal("0.01"))),
         })
     by_pair.sort(key=lambda row: Decimal(row["realized_pnl_sek_after_fees"]))
     return {
         **totals,
-        "realized_pnl_sek_after_fees": str(realized_total.quantize(CENT)),
-        "average_realized_pnl_per_known_sell_sek": str(average.quantize(CENT)),
-        "recorded_fees_sek": str(total_fees.quantize(CENT)),
+        "realized_pnl_sek_after_fees": str(realized_total.quantize(Decimal("0.01"))),
+        "average_realized_pnl_per_known_sell_sek": str(average.quantize(Decimal("0.01"))),
+        "recorded_fees_sek": str(total_fees.quantize(Decimal("0.01"))),
         "win_rate_pct": str(win_rate.quantize(Decimal("0.01"))),
         "by_pair": by_pair[:30],
     }
