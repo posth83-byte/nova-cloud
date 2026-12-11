@@ -877,6 +877,49 @@ class LiveWorkerTests(unittest.TestCase):
         self.assertIn("conservative_net_pnl_sek", mature)
         self.assertIn("required_net_profit_sek", mature)
 
+    def test_confirmed_fill_is_journaled_before_state_is_marked_applied(self):
+        from trading.live_worker import _recover_unapplied
+
+        state = dict(self.state)
+        state["cash_sek"] = "100.00"
+        state["positions"] = {
+            "ETH/EUR": {
+                "quantity": "1",
+                "cost_basis_sek": "100",
+                "base_asset": "ETH",
+                "opened_at": "2026-12-11T10:00:00+00:00",
+            }
+        }
+        intent = {
+            "client_order_id": "f" * 32,
+            "pair_symbol": "ETH/EUR",
+            "base_asset": "ETH",
+            "side": "sell",
+            "status": "closed",
+            "updated_at": "2026-12-11T11:00:00+00:00",
+            "exchange_result": {
+                "vol_exec": "1",
+                "cost": "10",
+                "fee": "0.04",
+            },
+        }
+        order = []
+        with (
+            patch.object(live_worker, "list_unapplied_order_intents", return_value=[intent]),
+            patch.object(live_worker, "record_trade_event", side_effect=lambda event: order.append(("journal", event))),
+            patch.object(live_worker, "save_live_state", side_effect=lambda _state, revision: order.append(("save", revision)) or revision + 1),
+            patch.object(live_worker, "mark_order_ledger_applied", side_effect=lambda _client_id: order.append(("ack", None))),
+        ):
+            updated, revision, recovered = _recover_unapplied(
+                state, 7, Decimal("11")
+            )
+
+        self.assertTrue(recovered)
+        self.assertEqual(revision, 8)
+        self.assertEqual([item[0] for item in order], ["journal", "save", "ack"])
+        self.assertEqual(order[0][1]["client_order_id"], "f" * 32)
+        self.assertEqual(updated["trades"][-1]["side"], "sell")
+
     def test_live_watchlist_keeps_fast_lane_and_scans_oldest_markets_first(self):
         candidates = [
             {"symbol": f"COIN{i}/EUR"} for i in range(8)

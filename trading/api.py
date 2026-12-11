@@ -32,6 +32,7 @@ from trading.live_store import (
     load_or_create_live_state,
     save_live_state,
     list_recent_order_intents,
+    list_recent_trade_events,
 )
 from trading.kraken_private import (
     KrakenPrivateAPIError,
@@ -725,6 +726,13 @@ async def live_status():
     creds_ready = credentials_configured()
     orders_enabled = gate_enabled and bool(state.get("enabled")) and not bool(state.get("emergency_stop")) and creds_ready
     worker_status = dict(state.get("worker") or {})
+    try:
+        trade_history = list_recent_trade_events(100)
+        trade_history_storage = "durable_supabase"
+    except LiveStoreError:
+        # Keep the status endpoint readable during a migration or brief storage outage.
+        trade_history = list(state.get("trades") or [])[-100:]
+        trade_history_storage = "state_fallback"
     drawdown_buy_blocked = bool(worker_status.get("last_drawdown_buy_blocked", False))
     sell_only_mode = bool(state.get("sell_only_mode"))
     buying_enabled = orders_enabled and not drawdown_buy_blocked and not sell_only_mode
@@ -754,6 +762,8 @@ async def live_status():
         "cash_sek": state.get("cash_sek"),
         "positions": state.get("positions", {}),
         "realized_pnl_sek": state.get("realized_pnl_sek"),
+        "trade_history": trade_history,
+        "trade_history_storage": trade_history_storage,
         "revision": revision,
         "risk": visible_risk,
         "worker": worker_status,

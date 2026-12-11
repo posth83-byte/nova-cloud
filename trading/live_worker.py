@@ -43,6 +43,7 @@ from trading.live_store import (
     list_unapplied_order_intents,
     load_or_create_live_state,
     mark_order_ledger_applied,
+    record_trade_event,
     save_live_state,
 )
 
@@ -604,9 +605,19 @@ def _recover_unapplied(
                 return state, revision, "pending"
             row = get_order_intent(client_id) or row
         if client_id not in set(state.get("applied_order_ids") or []):
-            state = _apply_intent_fill(
+            updated_state = _apply_intent_fill(
                 state, row, fx_rate, exchange_cash_sek=exchange_cash_sek
             )
+            latest_event = next((
+                item for item in reversed(updated_state.get("trades") or [])
+                if isinstance(item, dict)
+                and item.get("client_order_id") == client_id
+            ), None)
+            # Journal the confirmed fill before advancing the state revision.
+            # The journal's unique client_order_id makes a retry after a crash safe.
+            if latest_event is not None:
+                record_trade_event(latest_event)
+            state = updated_state
             changed = True
         # Persist the ledger first. applied_order_ids makes recovery idempotent.
         if changed:
