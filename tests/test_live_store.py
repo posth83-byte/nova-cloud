@@ -83,6 +83,46 @@ class LiveStoreTests(unittest.TestCase):
             with self.assertRaisesRegex(live_store.LiveStoreError, "revision"):
                 live_store.save_live_state({"mode": "live"}, 4)
 
+    def test_confirmed_trade_event_is_inserted_idempotently(self):
+        captured = {}
+
+        def fake_urlopen(request, timeout):
+            captured["url"] = request.full_url
+            captured["body"] = json.loads(request.data)
+            captured["prefer"] = request.headers.get("Prefer")
+            captured["method"] = request.method
+            return FakeResponse([])
+
+        event = {
+            "timestamp": "2026-12-11T11:00:00+00:00",
+            "client_order_id": "c" * 32,
+            "pair": "ETH/EUR",
+            "side": "sell",
+            "quantity": "0.01",
+            "cost_sek": "350.00",
+            "fee_sek": "3.50",
+            "realized_pnl_sek": "4.25",
+            "realized_pnl_status": "known",
+            "mode": "live_spot",
+        }
+        with patch.object(live_store.urllib.request, "urlopen", side_effect=fake_urlopen):
+            live_store.record_trade_event(event)
+
+        self.assertEqual(captured["method"], "POST")
+        self.assertIn("jarvis_live_trade_events", captured["url"])
+        self.assertIn("on_conflict=client_order_id", captured["url"])
+        self.assertIn("ignore-duplicates", captured["prefer"])
+        self.assertEqual(captured["body"]["client_order_id"], "c" * 32)
+        self.assertEqual(captured["body"]["event"], event)
+
+    def test_recent_trade_events_are_returned_newest_first_from_store(self):
+        event = {"client_order_id": "d" * 32, "side": "buy"}
+        with patch.object(live_store, "_request", return_value=[{"event": event}]) as request:
+            rows = live_store.list_recent_trade_events(25)
+        self.assertEqual(rows, [event])
+        self.assertIn("jarvis_live_trade_events", request.call_args.args[0])
+        self.assertIn("limit=25", request.call_args.args[2])
+
     def test_unknown_status_is_rejected(self):
         with patch.object(live_store, "_request") as request:
             with self.assertRaises(live_store.LiveStoreError):

@@ -43,6 +43,7 @@ from trading.live_store import (
     list_unapplied_order_intents,
     load_or_create_live_state,
     mark_order_ledger_applied,
+    record_trade_event,
     save_live_state,
 )
 
@@ -579,6 +580,26 @@ def _apply_intent_fill(
     return state
 
 
+
+def _apply_and_journal_intent_fill(
+    state: dict[str, Any], intent: dict[str, Any], fx_rate: Decimal,
+    exchange_cash_sek: Decimal | None = None,
+) -> dict[str, Any]:
+    """Apply a confirmed fill and durably journal its event before state acknowledgement."""
+    updated_state = _apply_intent_fill(
+        state, intent, fx_rate, exchange_cash_sek=exchange_cash_sek
+    )
+    client_id = str(intent.get("client_order_id") or "")
+    latest_event = next((
+        item for item in reversed(updated_state.get("trades") or [])
+        if isinstance(item, dict) and item.get("client_order_id") == client_id
+    ), None)
+    if latest_event is not None:
+        # A unique client_order_id makes retries safe after any later failure.
+        record_trade_event(latest_event)
+    return updated_state
+
+
 def _recover_unapplied(
     state: dict[str, Any], revision: int, fx_rate: Decimal,
     exchange_cash_sek: Decimal | None = None,
@@ -604,7 +625,7 @@ def _recover_unapplied(
                 return state, revision, "pending"
             row = get_order_intent(client_id) or row
         if client_id not in set(state.get("applied_order_ids") or []):
-            state = _apply_intent_fill(
+            state = _apply_and_journal_intent_fill(
                 state, row, fx_rate, exchange_cash_sek=exchange_cash_sek
             )
             changed = True
@@ -1483,7 +1504,7 @@ def run_live_tick() -> dict[str, Any]:
             )
             post_trade_cash_sek = _round_money(post_trade_eur * rate)
             # Market metadata was journaled before Kraken received the order.
-            state = _apply_intent_fill(
+            state = _apply_and_journal_intent_fill(
                 state, intent, rate, exchange_cash_sek=post_trade_cash_sek
             )
             revision = save_live_state(state, revision)

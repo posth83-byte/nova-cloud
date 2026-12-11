@@ -27,7 +27,7 @@ def _config() -> tuple[str, str]:
 
 def _request(table: str, method: str, query: str = "", payload: Any = None,
              prefer: str = "return=representation") -> list[dict[str, Any]]:
-    if table not in {"jarvis_live_trading_state", "jarvis_live_order_intents"}:
+    if table not in {"jarvis_live_trading_state", "jarvis_live_order_intents", "jarvis_live_trade_events"}:
         raise LiveStoreError("Ogiltig livejournal.")
     base, key = _config()
     url = f"{base}/rest/v1/{table}"
@@ -223,3 +223,50 @@ def list_recent_order_intents(limit: int = 30) -> list[dict[str, Any]]:
         "limit": str(max(1, min(int(limit), 100))),
     })
     return _request("jarvis_live_order_intents", "GET", query, prefer="")
+
+
+def record_trade_event(event: dict[str, Any]) -> None:
+    """Persist one confirmed fill in an append-only, idempotent trade journal."""
+    if not isinstance(event, dict):
+        raise LiveStoreError("Ogiltig handelshändelse.")
+    client_id = str(event.get("client_order_id") or "").strip()
+    pair = str(event.get("pair") or "").strip()
+    side = str(event.get("side") or "").strip().lower()
+    if not client_id or len(client_id) > 128 or not pair or side not in {"buy", "sell"}:
+        raise LiveStoreError("Handelshändelsen saknar giltig orderidentitet.")
+    try:
+        payload = {
+            "client_order_id": client_id,
+            "pair_symbol": pair,
+            "side": side,
+            "trade_timestamp": str(event["timestamp"]),
+            "quantity": str(event["quantity"]),
+            "gross_sek": str(event["cost_sek"]),
+            "fee_sek": str(event["fee_sek"]),
+            "realized_pnl_sek": event.get("realized_pnl_sek"),
+            "realized_pnl_status": str(event.get("realized_pnl_status") or "unknown"),
+            "event": event,
+        }
+    except (KeyError, TypeError, ValueError) as exc:
+        raise LiveStoreError("Handelshändelsen saknar bokföringsvärden.") from exc
+    query = urllib.parse.urlencode({"on_conflict": "client_order_id"})
+    # Unique order IDs make retries safe if the state save or acknowledgement
+    # fails after this insert. Never create duplicate trade history rows.
+    _request(
+        "jarvis_live_trade_events", "POST", query, payload=payload,
+        prefer="resolution=ignore-duplicates,return=minimal",
+    )
+
+
+def list_recent_trade_events(limit: int = 100) -> list[dict[str, Any]]:
+    """Read recent durable fills, newest first, from the append-only journal."""
+    query = urllib.parse.urlencode({
+        "select": "event",
+        "order": "trade_timestamp.desc",
+        "limit": str(max(1, min(int(limit), 500))),
+    })
+    rows = _request("jarvis_live_trade_events", "GET", query, prefer="")
+    return [
+        row["event"] for row in rows
+        if isinstance(row, dict) and isinstance(row.get("event"), dict)
+    ]
