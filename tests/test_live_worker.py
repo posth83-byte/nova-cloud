@@ -119,6 +119,25 @@ class LiveWorkerTests(unittest.TestCase):
             "unknown_position_count": 0,
         })
 
+    def test_sell_buffer_is_included_when_checking_quote_minimum(self):
+        positions = {"EDGE/EUR": {"quantity": "1"}}
+        markets = [{
+            "symbol": "EDGE/EUR",
+            "bid": "0.452",
+            "min_order_qty": "0.1",
+            "min_cost_quote": "0.45",
+        }]
+
+        # The raw bid is above the quote minimum, but the conservative IOC
+        # sell limit is below it, so this residual must not consume a slot.
+        counts = live_worker._position_slot_counts(positions, markets)
+
+        self.assertEqual(counts, {
+            "active_position_count": 0,
+            "untradeable_residual_count": 1,
+            "unknown_position_count": 0,
+        })
+
     def test_unknown_market_minimum_or_pending_order_fails_closed(self):
         positions = {
             "MISSING/EUR": {"quantity": "1"},
