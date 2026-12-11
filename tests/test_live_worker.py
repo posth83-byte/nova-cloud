@@ -577,6 +577,7 @@ class LiveWorkerTests(unittest.TestCase):
             )) as execute,
             patch.object(live_worker, "get_order_intent", return_value=intent),
             patch.object(live_worker, "mark_order_ledger_applied") as mark,
+            patch.object(live_worker, "record_trade_event") as trade_journal,
             patch.object(live_worker, "save_live_state", side_effect=save),
         ):
             result = live_worker.run_live_tick()
@@ -668,6 +669,7 @@ class LiveWorkerTests(unittest.TestCase):
             }) as execute,
             patch.object(live_worker, "get_order_intent", return_value=intent),
             patch.object(live_worker, "mark_order_ledger_applied"),
+            patch.object(live_worker, "record_trade_event"),
             patch.object(live_worker, "save_live_state", side_effect=save),
         ):
             result = live_worker.run_live_tick()
