@@ -432,6 +432,92 @@ async def delete_live_dashboard_session(response: Response):
     return {"authenticated": False}
 
 
+def _trade_history_performance(events: list[dict[str, Any]]) -> dict[str, Any]:
+    """Summarize durable fills; realized PnL is already net of recorded trade fees."""
+    totals = {
+        "buy_fills": 0,
+        "sell_fills": 0,
+        "known_realized_sells": 0,
+        "profitable_sells": 0,
+        "losing_sells": 0,
+        "breakeven_sells": 0,
+        "unknown_basis_sells": 0,
+    }
+    total_fees = Decimal("0")
+    realized_total = Decimal("0")
+    pair_rows: dict[str, dict[str, Any]] = {}
+
+    def amount(value: Any) -> Decimal:
+        try:
+            return Decimal(str(value or "0"))
+        except (ArithmeticError, TypeError, ValueError):
+            return Decimal("0")
+
+    for event in events:
+        if not isinstance(event, dict):
+            continue
+        side = str(event.get("side") or "").lower()
+        pair = str(event.get("pair") or "UNKNOWN").upper()
+        if side not in {"buy", "sell"}:
+            continue
+        total_fees += amount(event.get("fee_sek"))
+        row = pair_rows.setdefault(pair, {
+            "symbol": pair, "buy_fills": 0, "sell_fills": 0,
+            "known_realized_sells": 0, "profitable_sells": 0,
+            "losing_sells": 0, "unknown_basis_sells": 0,
+            "realized_pnl_sek_after_fees": Decimal("0"),
+            "recorded_fees_sek": Decimal("0"),
+        })
+        row["recorded_fees_sek"] += amount(event.get("fee_sek"))
+        if side == "buy":
+            totals["buy_fills"] += 1
+            row["buy_fills"] += 1
+            continue
+        totals["sell_fills"] += 1
+        row["sell_fills"] += 1
+        realized = event.get("realized_pnl_sek")
+        if str(event.get("realized_pnl_status") or "") != "known" or realized is None:
+            totals["unknown_basis_sells"] += 1
+            row["unknown_basis_sells"] += 1
+            continue
+        pnl = amount(realized)
+        totals["known_realized_sells"] += 1
+        row["known_realized_sells"] += 1
+        realized_total += pnl
+        row["realized_pnl_sek_after_fees"] += pnl
+        if pnl > 0:
+            totals["profitable_sells"] += 1
+            row["profitable_sells"] += 1
+        elif pnl < 0:
+            totals["losing_sells"] += 1
+            row["losing_sells"] += 1
+        else:
+            totals["breakeven_sells"] += 1
+
+    known = totals["known_realized_sells"]
+    win_rate = (
+        (Decimal(totals["profitable_sells"]) / Decimal(known) * Decimal("100"))
+        if known else Decimal("0")
+    )
+    average = realized_total / Decimal(known) if known else Decimal("0")
+    by_pair = []
+    for row in pair_rows.values():
+        by_pair.append({
+            **row,
+            "realized_pnl_sek_after_fees": str(row["realized_pnl_sek_after_fees"].quantize(CENT)),
+            "recorded_fees_sek": str(row["recorded_fees_sek"].quantize(CENT)),
+        })
+    by_pair.sort(key=lambda row: Decimal(row["realized_pnl_sek_after_fees"]))
+    return {
+        **totals,
+        "realized_pnl_sek_after_fees": str(realized_total.quantize(CENT)),
+        "average_realized_pnl_per_known_sell_sek": str(average.quantize(CENT)),
+        "recorded_fees_sek": str(total_fees.quantize(CENT)),
+        "win_rate_pct": str(win_rate.quantize(Decimal("0.01"))),
+        "by_pair": by_pair[:30],
+    }
+
+
 @router.get("/live/dashboard")
 async def live_dashboard(request: Request, x_trade_dashboard_token: str | None = Header(default=None)):
     """Private, read-only Kraken account and live portfolio dashboard."""
@@ -696,6 +782,7 @@ async def live_dashboard(request: Request, x_trade_dashboard_token: str | None =
                 "day_start_equity_sek": state.get("day_start_equity_sek"),
                 "trades": durable_trade_history,
                 "trade_history_storage": trade_history_storage,
+                "performance": _trade_history_performance(durable_trade_history),
                 "order_intents": safe_intents,
                 "worker": state.get("worker") or {},
                 "risk": visible_risk,
