@@ -792,6 +792,9 @@ header .sub{color:#d6a19a}
 .trade-performance-row:first-child{border-top:0}.trade-performance-row b{color:#e8f4fc}.trade-performance-row span{color:#9db6c6;text-align:right;font-variant-numeric:tabular-nums}
 .trade-performance-row .positive{color:#85e6ba}.trade-performance-row .negative{color:#ff9b9b}
 .trade-performance-heading{margin:10px 0 4px;color:#8ea8b9;font-size:8px;letter-spacing:1px}
+.trade-shadow-banner{font-size:8px;color:#ffbf7b;letter-spacing:.8px;margin:2px 0 8px}
+.trade-shadow-pair{margin:9px 0 4px;color:#e8f4fc;font-size:9px;font-weight:700}
+.trade-shadow-detail{display:block;color:#819bad;font-size:8px;margin-top:3px;line-height:1.5}
 .trade-shadow-button{flex:0 0 auto;border:1px solid #8a674a;border-radius:6px;background:#211a15;color:#ffd0a8;padding:5px 7px;font-size:8px;font-weight:800;letter-spacing:.5px;white-space:nowrap}
 .trade-shadow-button:disabled{opacity:.55}
 .trade-shadow-note{margin:8px 0;color:#8ea8b9;font-size:9px;line-height:1.5}
@@ -3085,7 +3088,7 @@ function renderTradeDashboard(data){
  const sellOnly=ordersEnabled&&(Boolean(team.sell_only_mode)||(!buyingEnabled&&sellingEnabled));
  $("tradeWorkerStatus").textContent=team.emergency_stop?"● NÖDSTOPP":sellOnly?"● LIVE · ENDAST SÄLJ":ordersEnabled?"● LIVEORDER AKTIVA":team.live_enabled?"● LIVE PÅ · ORDER SPÄRRADE":"● LIVEHANDEL PAUSAD";
  $("tradeWorkerStatus").style.color=team.emergency_stop?"#ff8b8b":sellOnly?"#ffca91":ordersEnabled?"#8ce9bc":"#ffca91";
- renderTradeAssets(account,positions,fxRate);renderTradePositions(positions,account.assets||[],fxRate,lockedResiduals);renderTradeHistory(team,account);renderTradePerformance(performance);renderTradeRadar(data.opportunities||[]);renderTradeNews(data.news_intelligence||{});
+ renderTradeAssets(account,positions,fxRate);renderTradePositions(positions,account.assets||[],fxRate,lockedResiduals);renderTradeHistory(team,account);renderTradePerformance(performance);renderTradeShadowResearch(team.worker?.last_momentum_shadow_research);renderTradeRadar(data.opportunities||[]);renderTradeNews(data.news_intelligence||{});
  const worker=team.worker||{},risk=team.risk||{};
  $("tradeSystemInfo").innerHTML=
   "<div>Senaste lyckade körning: <b>"+tradeEscape(tradeTime(worker.last_success_at))+"</b></div>"+
@@ -3302,6 +3305,55 @@ function renderTradeNews(news){
   target.append(row);
  });
 }
+function renderTradeShadowResearch(research){
++ const target=$("tradeShadowResearch");
++ if(!target)return;
++ target.replaceChildren();
++ const pairs=Array.isArray(research?.pairs)?research.pairs:[];
++ if(!pairs.length){
++  target.textContent="Skugganalysen väntar på nästa timvisa körning.";
++  return;
++ }
++ const assumptions=pairs[0]?.assumptions||{};
++ const feePct=(Number(assumptions.fee_rate_per_side)||0)*100;
++ const spreadPct=Number(assumptions.spread_pct)||0;
++ const slippagePct=(Number(assumptions.slippage_rate_per_side)||0)*100;
++ const banner=document.createElement("div");banner.className="trade-shadow-banner";
++ banner.textContent="PAPPERSTEST · INGA ORDER · AVGIFT "+tradeNumber(feePct,2)+"%/SIDA · SPREAD "+tradeNumber(spreadPct,2)+"% · SLIPPAGE "+tradeNumber(slippagePct,2)+"%/SIDA";
++ target.append(banner);
++ const caveat=document.createElement("small");caveat.className="trade-shadow-detail";
++ caveat.textContent="Fasta horisonter, inte botens exitlogik. Aktuell spread approximerar historiken; orderdjup, minsta orderstorlek och delvisa fyllningar simuleras inte.";
++ target.append(caveat);
++ const labels={current:"NUVARANDE",balanced_shadow:"BALANSERAD",relaxed_shadow:"LÄTTAD"};
++ pairs.forEach(pair=>{
++  const heading=document.createElement("div");heading.className="trade-shadow-pair";
++  heading.textContent=String(pair.symbol||"Okänt valutapar");
++  target.append(heading);
++  const variants=pair.variants||{};
++  Object.keys(labels).forEach(key=>{
++   const variant=variants[key];if(!variant)return;
++   const horizons=variant.horizons||{};
++   const row=document.createElement("div");row.className="trade-performance-row";
++   const name=document.createElement("b");name.textContent=labels[key];
++   const values=["15m","30m","60m"].map(h=>{
++    const item=horizons[h]||{};
++    if(item.average_net_return_pct===null||item.average_net_return_pct===undefined)return h+" –";
++    const value=Number(item.average_net_return_pct);
++    return h+" "+(value>0?"+":"")+tradeNumber(value,2)+"%";
++   });
++   const amount=document.createElement("span");amount.textContent=values.join(" · ");
++   const positive=Object.values(horizons).some(item=>item&&item.positive_expectancy);
++   amount.classList.add(positive?"positive":"negative");
++   row.append(name,amount);target.append(row);
++   const detail=document.createElement("small");detail.className="trade-shadow-detail";
++   detail.textContent=["15m","30m","60m"].map(h=>{
++    const item=horizons[h]||{};
++    return h+": "+(Number(item.signals)||0)+" signaler, "+(item.win_rate_pct===null||item.win_rate_pct===undefined?"–":tradeNumber(item.win_rate_pct,1)+"% vinster");
++   }).join(" · ");
++   target.append(detail);
++  });
++ });
++}
 function renderTradePerformance(performance){
  const target=$("tradePerformance");
  if(!target)return;
