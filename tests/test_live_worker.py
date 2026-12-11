@@ -27,6 +27,10 @@ class LiveWorkerTests(unittest.TestCase):
             "day_start_equity_sek": "200.00",
             "worker": {},
         }
+        # Live-worker unit tests must never contact the production Supabase journal.
+        self.trade_journal_patcher = patch.object(live_worker, "record_trade_event")
+        self.trade_journal_patcher.start()
+        self.addCleanup(self.trade_journal_patcher.stop)
 
     def test_minimum_buy_budget_excludes_held_pairs_and_reserves_execution_costs(self):
         markets = [
@@ -577,7 +581,6 @@ class LiveWorkerTests(unittest.TestCase):
             )) as execute,
             patch.object(live_worker, "get_order_intent", return_value=intent),
             patch.object(live_worker, "mark_order_ledger_applied") as mark,
-            patch.object(live_worker, "record_trade_event") as trade_journal,
             patch.object(live_worker, "save_live_state", side_effect=save),
         ):
             result = live_worker.run_live_tick()
@@ -669,7 +672,6 @@ class LiveWorkerTests(unittest.TestCase):
             }) as execute,
             patch.object(live_worker, "get_order_intent", return_value=intent),
             patch.object(live_worker, "mark_order_ledger_applied"),
-            patch.object(live_worker, "record_trade_event"),
             patch.object(live_worker, "save_live_state", side_effect=save),
         ):
             result = live_worker.run_live_tick()
