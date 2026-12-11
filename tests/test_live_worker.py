@@ -71,7 +71,7 @@ class LiveWorkerTests(unittest.TestCase):
             {"symbol": "TAO/EUR", "bid": "300", "min_order_qty": "0.001", "min_cost_quote": "0.45"},
             {"symbol": "AVAX/EUR", "bid": "20", "min_order_qty": "0.01", "min_cost_quote": "0.45"},
             {"symbol": "NEAR/EUR", "bid": "2", "min_order_qty": "1", "min_cost_quote": "0.45"},
-        }
+        ]
         original = {key: dict(value) for key, value in positions.items()}
 
         counts = live_worker._position_slot_counts(positions, markets)
