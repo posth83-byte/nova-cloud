@@ -920,6 +920,35 @@ class LiveWorkerTests(unittest.TestCase):
         self.assertEqual(order[0][1]["client_order_id"], "f" * 32)
         self.assertEqual(updated["trades"][-1]["side"], "sell")
 
+    def test_direct_confirmed_fill_uses_the_same_durable_journal_path(self):
+        state = dict(self.state)
+        state["cash_sek"] = "100.00"
+        state["positions"] = {
+            "ETH/EUR": {
+                "quantity": "1",
+                "cost_basis_sek": "100",
+                "base_asset": "ETH",
+                "opened_at": "2026-12-11T10:00:00+00:00",
+            }
+        }
+        intent = {
+            "client_order_id": "g" * 32,
+            "pair_symbol": "ETH/EUR",
+            "base_asset": "ETH",
+            "side": "sell",
+            "updated_at": "2026-12-11T11:00:00+00:00",
+            "exchange_result": {
+                "vol_exec": "1", "cost": "10", "fee": "0.04",
+            },
+        }
+        with patch.object(live_worker, "record_trade_event") as journal:
+            updated = live_worker._apply_and_journal_intent_fill(
+                state, intent, Decimal("11")
+            )
+        journal.assert_called_once()
+        self.assertEqual(journal.call_args.args[0]["client_order_id"], "g" * 32)
+        self.assertEqual(updated["trades"][-1]["side"], "sell")
+
     def test_live_watchlist_keeps_fast_lane_and_scans_oldest_markets_first(self):
         candidates = [
             {"symbol": f"COIN{i}/EUR"} for i in range(8)
