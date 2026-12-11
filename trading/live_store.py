@@ -27,7 +27,7 @@ def _config() -> tuple[str, str]:
 
 def _request(table: str, method: str, query: str = "", payload: Any = None,
              prefer: str = "return=representation") -> list[dict[str, Any]]:
-    if table not in {"jarvis_live_trading_state", "jarvis_live_order_intents"}:
+    if table not in {"jarvis_live_trading_state", "jarvis_live_order_intents", "jarvis_live_trade_events"}:
         raise LiveStoreError("Ogiltig livejournal.")
     base, key = _config()
     url = f"{base}/rest/v1/{table}"
