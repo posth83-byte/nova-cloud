@@ -8,7 +8,7 @@ class MomentumShadowResearchTests(unittest.TestCase):
     def make_candles(self, count=360):
         rows = []
         close = 100.0
-        pattern = [0.55, -0.8, 0.55, 0.55, 0.55, 0.55]
+        pattern = [0.8, -0.7, 0.8, 0.8, -0.7, 0.8]
         for index in range(count):
             close *= 1.0 + pattern[index % len(pattern)] / 100.0
             rows.append({"timestamp": 1_700_000_000 + index * 300, "close": close})
