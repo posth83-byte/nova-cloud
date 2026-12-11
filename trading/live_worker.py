@@ -210,6 +210,37 @@ def _below_exchange_minimum(quantity: Decimal, limit_price: Decimal, market: dic
     min_cost = _d(market.get("min_cost_quote") or 0)
     return quantity <= ZERO or quantity < min_qty or quantity * limit_price < min_cost
 
+def _position_slot_counts(
+    positions: dict[str, Any], by_symbol: dict[str, dict[str, Any]],
+) -> tuple[int, int]:
+    """Count tradeable slots separately from retained, unsellable dust.
+
+    Missing or invalid market/minimum data fails closed: the position consumes
+    a slot until Kraken's bid and both exchange minimums can be verified.
+    """
+    active = 0
+    residuals = 0
+    for symbol, position in positions.items():
+        market = by_symbol.get(str(symbol).upper())
+        try:
+            if not isinstance(position, dict) or not isinstance(market, dict):
+                raise ValueError("missing_position_or_market")
+            quantity = _d(position.get("quantity"))
+            bid = _d(market.get("bid"))
+            min_qty = _d(market.get("min_order_qty"))
+            min_cost = _d(market.get("min_cost_quote"))
+            if min(quantity, bid, min_qty, min_cost) <= ZERO:
+                raise ValueError("invalid_exchange_minimum_or_bid")
+        except (TypeError, ValueError, ArithmeticError, LiveWorkerError):
+            active += 1
+            continue
+        if quantity >= min_qty and quantity * bid >= min_cost:
+            active += 1
+        else:
+            residuals += 1
+    return active, residuals
+
+
 def _sell_minimum_blocker(
     quantity: Decimal, limit_price: Decimal, market: dict[str, Any]
 ) -> dict[str, str]:
@@ -1029,6 +1060,17 @@ def run_live_tick() -> dict[str, Any]:
                 "orders_enabled": False, "withdrawals_enabled": False,
             }
         positions = dict(state.get("positions") or {})
+        active_position_count, untradeable_residual_count = _position_slot_counts(
+            positions, by_symbol
+        )
+        worker = dict(state.get("worker") or {})
+        worker.update({
+            "last_active_position_count": active_position_count,
+            "last_untradeable_residual_count": untradeable_residual_count,
+            "last_position_slot_limit": MAX_OPEN_POSITIONS,
+            "last_position_slot_counted_at": now.isoformat(),
+        })
+        state["worker"] = worker
         equity = available_sek + sum(
             _d(item["quantity"]) * marks[symbol]
             for symbol, item in positions.items()
@@ -1311,8 +1353,20 @@ def run_live_tick() -> dict[str, Any]:
                 raise LiveWorkerError("Kraken saknar giltig API-paridentifierare.")
             base_asset = str(market.get("base_asset") or "")
             if side == "buy":
-                if len(positions) >= MAX_OPEN_POSITIONS:
-                    actions.append({"symbol": symbol, "result": "max_positions"})
+                if active_position_count >= MAX_OPEN_POSITIONS:
+                    worker["last_max_positions_blocked_by"] = {
+                        "active_positions": active_position_count,
+                        "untradeable_residuals": untradeable_residual_count,
+                        "limit": MAX_OPEN_POSITIONS,
+                        "symbol": symbol,
+                    }
+                    state["worker"] = worker
+                    actions.append({
+                        "symbol": symbol,
+                        "result": "max_positions",
+                        "active_positions": active_position_count,
+                        "untradeable_residuals": untradeable_residual_count,
+                    })
                     continue
                 remaining_cap = max(ZERO, equity - exposure)
                 spend_budget = min(available_sek, remaining_cap)
