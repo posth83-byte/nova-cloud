@@ -1597,6 +1597,14 @@ def run_live_tick() -> dict[str, Any]:
             ),
             "budget_available_eur": format(eur_balance, "f"),
             "last_blocker": last_blocker,
+            # Read-only entry diagnostics make scheduler output explain why
+            # the live worker is waiting, without changing trading decisions.
+            "entry_checks": {
+                "evaluated": len(entry_checks),
+                "signal_ready": sum(1 for row in entry_checks if row.get("result") == "entry_signal_ready"),
+                "waiting_for_cost_edge": sum(1 for row in entry_checks if row.get("result") == "waiting_for_cost_edge"),
+                "waiting_for_momentum_confirmation": sum(1 for row in entry_checks if row.get("result") == "waiting_for_momentum_confirmation"),
+            },
             "revision": revision, "orders_enabled": True,
             "trading_mode": (
                 "live_spot_sell_only"
