@@ -98,6 +98,18 @@ def run_momentum_shadow_research(
     spread = spread_pct / 100.0
     slippage = slippage_rate
     results: dict[str, Any] = {}
+    # Calculate indicators once per out-of-sample candle, then reuse them for
+    # every threshold variant and holding horizon. This keeps hourly research
+    # inexpensive on the free Render instance.
+    signal_indices: dict[str, list[int]] = {
+        variant_name: [] for variant_name in _VARIANTS
+    }
+    for index in range(split, len(clean) - min(hold_bars)):
+        diagnostics = _momentum_entry_diagnostics(clean[:index + 1])
+        metrics = diagnostics.get("metrics") or {}
+        for variant_name, thresholds in _VARIANTS.items():
+            if _passes_variant(metrics, thresholds):
+                signal_indices[variant_name].append(index)
 
     for variant_name, thresholds in _VARIANTS.items():
         horizon_results = {}
@@ -105,14 +117,9 @@ def run_momentum_shadow_research(
             net_returns = []
             gross_returns = []
             next_entry_allowed = split - 1
-            for index in range(split, len(clean) - horizon):
-                if index <= next_entry_allowed:
+            for index in signal_indices[variant_name]:
+                if index <= next_entry_allowed or index + horizon >= len(clean):
                     continue
-                diagnostics = _momentum_entry_diagnostics(clean[:index + 1])
-                metrics = diagnostics.get("metrics") or {}
-                if not _passes_variant(metrics, thresholds):
-                    continue
-
                 entry_close = clean[index]["close"]
                 exit_close = clean[index + horizon]["close"]
                 entry_fill = entry_close * (1.0 + spread / 2.0) * (1.0 + slippage)
@@ -170,6 +177,7 @@ def run_momentum_shadow_research(
         "variants": results,
         "note": (
             "Skugganalys på sista 30 % av historiken. Inga order skickas. "
-            "Resultat är inte en prognos; kandidater måste verifieras över fler perioder."
+            "Aktuell spread används som historisk approximation. Fasta horisonter ersätter inte botens exitlogik; "
+            "kandidater måste verifieras över fler perioder innan live-regler kan ändras."
         ),
     }
