@@ -102,14 +102,33 @@ class LiveWorkerTests(unittest.TestCase):
         })
         self.assertGreaterEqual(counts["active_position_count"], live_worker.MAX_OPEN_POSITIONS)
 
+    def test_quantity_meeting_minimum_but_quote_value_below_minimum_is_residual(self):
+        positions = {"SMALL/EUR": {"quantity": "0.1"}}
+        markets = [{
+            "symbol": "SMALL/EUR",
+            "bid": "1",
+            "min_order_qty": "0.01",
+            "min_cost_quote": "0.45",
+        }]
+
+        counts = live_worker._position_slot_counts(positions, markets)
+
+        self.assertEqual(counts, {
+            "active_position_count": 0,
+            "untradeable_residual_count": 1,
+            "unknown_position_count": 0,
+        })
+
     def test_unknown_market_minimum_or_pending_order_fails_closed(self):
         positions = {
             "MISSING/EUR": {"quantity": "1"},
             "BADPRICE/EUR": {"quantity": "1"},
+            "MISSING_MINIMUM/EUR": {"quantity": "1"},
             "PENDING/EUR": {"quantity": "0.000001"},
         }
         markets = [
             {"symbol": "BADPRICE/EUR", "bid": "0", "min_order_qty": "1", "min_cost_quote": "0.45"},
+            {"symbol": "MISSING_MINIMUM/EUR", "bid": "10"},
             {"symbol": "PENDING/EUR", "bid": "10", "min_order_qty": "1", "min_cost_quote": "0.45"},
         ]
 
@@ -117,10 +136,10 @@ class LiveWorkerTests(unittest.TestCase):
             positions, markets, pending_symbols={"PENDING/EUR"}
         )
 
-        self.assertEqual(counts["active_position_count"], 3)
+        self.assertEqual(counts["active_position_count"], 4)
         self.assertEqual(counts["untradeable_residual_count"], 0)
-        self.assertEqual(counts["unknown_position_count"], 3)
-        self.assertEqual(len(positions), 3)
+        self.assertEqual(counts["unknown_position_count"], 4)
+        self.assertEqual(len(positions), 4)
 
     def test_exchange_zero_balance_removes_stale_position_without_fabricating_pnl(self):
         positions = {
