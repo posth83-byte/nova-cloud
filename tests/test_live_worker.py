@@ -180,6 +180,59 @@ class LiveWorkerTests(unittest.TestCase):
         self.assertEqual(removed, [])
         self.assertIn("ETH/EUR", reconciled)
 
+    def test_missing_eur_market_uses_usd_converted_account_mark_when_available(self):
+        positions = {
+            "TOKEN/EUR": {"base_asset": "TOKEN", "quantity": "2"},
+        }
+        markets = {
+            "ETH/EUR": {"last": "100"},
+        }
+        valuation = {
+            "assets": [{"asset": "TOKEN", "price_eur": 5.0}],
+            "unpriced_assets": [],
+            "valuation_complete": True,
+        }
+        with patch.object(
+            live_worker, "value_account_balances", return_value=valuation
+        ) as account_value:
+            marks, missing, unpriced = live_worker._build_position_marks(
+                positions, markets, {"TOKEN": "2"}, Decimal("11")
+            )
+        account_value.assert_called_once_with({"TOKEN": "2"}, 11.0)
+        self.assertEqual(marks["ETH/EUR"], Decimal("1100"))
+        self.assertEqual(marks["TOKEN/EUR"], Decimal("55"))
+        self.assertEqual(missing, ["TOKEN/EUR"])
+        self.assertEqual(unpriced, [])
+
+    def test_missing_eur_market_without_fallback_price_is_reported_unpriced(self):
+        positions = {
+            "TOKEN/EUR": {"base_asset": "TOKEN", "quantity": "2"},
+        }
+        with patch.object(
+            live_worker, "value_account_balances",
+            return_value={"assets": [], "unpriced_assets": [{"asset": "TOKEN"}]},
+        ):
+            marks, missing, unpriced = live_worker._build_position_marks(
+                positions, {}, {"TOKEN": "2"}, Decimal("11")
+            )
+        self.assertEqual(marks, {})
+        self.assertEqual(missing, ["TOKEN/EUR"])
+        self.assertEqual(unpriced, ["TOKEN/EUR"])
+
+    def test_direct_eur_market_mark_does_not_need_secondary_account_valuation(self):
+        positions = {
+            "ETH/EUR": {"base_asset": "ETH", "quantity": "1"},
+        }
+        with patch.object(live_worker, "value_account_balances") as account_value:
+            marks, missing, unpriced = live_worker._build_position_marks(
+                positions, {"ETH/EUR": {"last": "2000"}}, {"ETH": "1"},
+                Decimal("11"),
+            )
+        account_value.assert_not_called()
+        self.assertEqual(marks["ETH/EUR"], Decimal("22000"))
+        self.assertEqual(missing, [])
+        self.assertEqual(unpriced, [])
+
     def test_live_entry_requires_extra_hourly_cost_edge(self):
         weak = [{"close": 100.0 + i * 0.15} for i in range(13)]
         strong = [{"close": 100.0 + i * 0.25} for i in range(13)]
