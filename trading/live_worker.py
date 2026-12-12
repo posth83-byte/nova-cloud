@@ -13,7 +13,10 @@ from decimal import Decimal, ROUND_DOWN, ROUND_UP, ROUND_HALF_UP
 import uuid
 from typing import Any
 
-from trading.kraken_monitor import KrakenPublicAPIError, fetch_ohlc_candles, scan_markets
+from trading.kraken_monitor import (
+    KrakenPublicAPIError, fetch_ohlc_candles, scan_markets,
+    value_account_balances,
+)
 from trading.strategy import StrategyDataError, fetch_eur_sek_rate
 from trading.opportunity_radar import rank_opportunities
 from trading.news_radar import build_news_radar
@@ -94,6 +97,63 @@ def _d(value: Any) -> Decimal:
     if not result.is_finite():
         raise LiveWorkerError("Ogiltigt numeriskt värde i livehandeln.")
     return result
+
+
+def _build_position_marks(
+    positions: dict[str, Any],
+    markets: dict[str, dict[str, Any]],
+    balances: dict[str, Any],
+    eur_sek: Decimal,
+) -> tuple[dict[str, Decimal], list[str], list[str]]:
+    """Price every held position where possible without making one missing EUR pair fatal.
+
+    Direct EUR markets are preferred. For a held asset without a direct EUR
+    pair, use Kraken's account valuation (which can convert USD markets to EUR).
+    An asset still lacking a trustworthy mark remains explicitly unpriced.
+    """
+    marks: dict[str, Decimal] = {}
+    for symbol, row in markets.items():
+        try:
+            price = _d(row.get("last") or "0")
+        except (TypeError, ValueError, ArithmeticError, LiveWorkerError):
+            continue
+        if price > ZERO:
+            marks[str(symbol).upper()] = price * eur_sek
+
+    missing_eur_markets = sorted(
+        str(symbol).upper()
+        for symbol in positions
+        if str(symbol).upper() not in markets
+    )
+    if missing_eur_markets:
+        try:
+            valuation = value_account_balances(balances, float(eur_sek))
+        except Exception:
+            # A failed secondary valuation must not prevent exits on valid EUR pairs.
+            valuation = {}
+        prices_by_asset = {
+            str(row.get("asset") or "").upper(): row
+            for row in (valuation.get("assets") or [])
+            if isinstance(row, dict)
+        }
+        for symbol in missing_eur_markets:
+            position = positions.get(symbol) or positions.get(symbol.upper()) or {}
+            asset = str(position.get("base_asset") or "").upper()
+            row = prices_by_asset.get(asset)
+            if not row:
+                continue
+            try:
+                price_eur = _d(row.get("price_eur") or "0")
+            except (TypeError, ValueError, ArithmeticError, LiveWorkerError):
+                continue
+            if price_eur > ZERO:
+                marks[symbol] = price_eur * eur_sek
+
+    unpriced_positions = sorted(
+        str(symbol).upper() for symbol in positions
+        if str(symbol).upper() not in marks
+    )
+    return marks, missing_eur_markets, unpriced_positions
 
 
 def _remove_positions_absent_from_exchange(
@@ -1156,14 +1216,20 @@ def run_live_tick() -> dict[str, Any]:
                 "external_realized_pnl": "unknown_not_added_to_ledger",
             }
             state["worker"] = worker
-        missing = [symbol for symbol in positions if symbol.upper() not in by_symbol]
-        if missing:
-            raise LiveWorkerError("Saknar färsk marknadsdata för innehav: " + ", ".join(missing))
-        marks = {
-            symbol: _d(row["last"]) * rate
-            for symbol, row in by_symbol.items()
-            if _d(row.get("last") or 0) > ZERO
-        }
+        marks, missing_eur_markets, unpriced_positions = _build_position_marks(
+            positions, by_symbol, balances, rate
+        )
+        if missing_eur_markets:
+            worker = dict(state.get("worker") or {})
+            worker["last_missing_eur_markets"] = missing_eur_markets
+            worker["last_unpriced_positions"] = unpriced_positions
+            worker["last_market_data_fallback_at"] = now.isoformat()
+            worker["last_blocker"] = (
+                "held_positions_missing_eur_market"
+                if not unpriced_positions
+                else "held_positions_without_reliable_market_price"
+            )
+            state["worker"] = worker
         # Reconcile confirmed exchange fills before applying portfolio risk
         # checks. Otherwise a stale empty ledger can look like a huge drawdown.
         state, revision, recovered = _recover_unapplied(
@@ -1194,7 +1260,7 @@ def run_live_tick() -> dict[str, Any]:
         )
         equity = available_sek + sum(
             _d(item["quantity"]) * marks[symbol]
-            for symbol, item in positions.items()
+            for symbol, item in positions.items() if symbol in marks
         )
         if equity <= ZERO:
             raise LiveWorkerError("Liveportföljens värde är ogiltigt.")
@@ -1215,7 +1281,7 @@ def run_live_tick() -> dict[str, Any]:
         # by the actual marked live portfolio equity rather than a fixed seed.
         exposure = sum(
             _d(item["quantity"]) * marks[symbol]
-            for symbol, item in positions.items()
+            for symbol, item in positions.items() if symbol in marks
         )
         eligible = []
         market_minimums_eur: list[Decimal] = []
@@ -1439,6 +1505,14 @@ def run_live_tick() -> dict[str, Any]:
             # Hard worker-side guard: no buy signal can reach order submission in sell-only mode.
             if side == "buy" and not _buying_allowed(state):
                 actions.append({"symbol": symbol, "side": "buy", "result": "buy_blocked_sell_only_mode"})
+                continue
+            if side == "buy" and unpriced_positions:
+                actions.append({
+                    "symbol": symbol,
+                    "side": "buy",
+                    "result": "buy_blocked_unpriced_held_positions",
+                    "unpriced_positions": unpriced_positions,
+                })
                 continue
             if side == "buy" and cash_buy_blocked:
                 actions.append({
