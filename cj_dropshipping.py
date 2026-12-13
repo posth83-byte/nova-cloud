@@ -85,6 +85,31 @@ def _token(force_refresh=False):
         return access
 
 
+def _safe_cj_error(error):
+    """Expose a short CJ error code/message without returning credentials."""
+    import re
+
+    message = str(error)
+    match = re.search(r"CJ API error (\\d+)\\s*:\\s*(.*)", message, re.IGNORECASE)
+    if match:
+        code, detail = match.group(1), match.group(2)
+    else:
+        http_match = re.search(r"CJ API HTTP (\\d+)", message, re.IGNORECASE)
+        code = "HTTP_" + http_match.group(1) if http_match else "CONNECTION_ERROR"
+        detail = message.split(":", 1)[-1].strip() if ":" in message else message
+        try:
+            parsed = json.loads(detail)
+            if isinstance(parsed, dict):
+                code = str(parsed.get("code") or code)
+                detail = str(parsed.get("message") or parsed.get("msg") or "CJ rejected the request.")
+        except (TypeError, ValueError):
+            pass
+    detail = re.sub(r"(?i)(accessToken|refreshToken|apiKey|CJ-Access-Token)[\\s\"=:]+[^,\\s\"}]+", r"\\1=[REDACTED]", str(detail))
+    detail = re.sub(r"(?i)Bearer\\s+\\S+", "Bearer [REDACTED]", detail)
+    detail = re.sub(r"[^\\w\\s.,:;()/-]", "", detail)
+    return {"code": str(code)[:40], "message": detail[:180] or "CJ request failed."}
+
+
 def _is_auth_error(error):
     message = str(error)
     return (
@@ -383,4 +408,13 @@ async def cj_search_products(
         message = str(error)
         if "credentials are not configured" in message:
             raise HTTPException(status_code=503, detail="CJ is not connected yet. Add CJ_API_KEY in Render Environment.") from error
-        raise HTTPException(status_code=502, detail="CJ catalog request failed. Check CJ credentials and API status.") from error
+        diagnostic = _safe_cj_error(error)
+        raise HTTPException(
+            status_code=502,
+            detail={
+                "message": "CJ catalog request failed.",
+                "cj_error_code": diagnostic["code"],
+                "cj_error_message": diagnostic["message"],
+                "credentials_exposed": False,
+            },
+        ) from error
