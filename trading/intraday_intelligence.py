@@ -44,6 +44,24 @@ def news_priority_adjustment(headlines: list[dict[str, Any]]) -> float:
     return max(-12.0, min(8.0, positive * 4.0 - negative * 8.0))
 
 
+def profit_trailing_drawdown_pct(candles: list[dict[str, Any]], *, multiplier: float = 1.5) -> float:
+    """Adapt the profit trailing distance to recent candle range, within safe bounds."""
+    ranges = []
+    for candle in (candles or [])[-12:]:
+        try:
+            high = float(candle["high"])
+            low = float(candle["low"])
+            close = float(candle["close"])
+        except (KeyError, TypeError, ValueError, OverflowError):
+            continue
+        if all(__import__("math").isfinite(v) for v in (high, low, close)) and close > 0 and high >= low > 0:
+            ranges.append((high - low) / close)
+    if len(ranges) < 4:
+        return 0.012
+    average_range = sum(ranges) / len(ranges)
+    return max(0.008, min(0.025, average_range * multiplier))
+
+
 def should_take_profit_exit(
     position: dict[str, Any],
     *,
@@ -56,8 +74,10 @@ def should_take_profit_exit(
     min_profit_pct: float = 0.004,
     sell_price_buffer_pct: float = 0.005,
     trend_weakening: bool = False,
+    trailing_drawdown_pct: float = 0.012,
 ) -> bool:
-    """Exit only after net target is met and closed-candle signals confirm weakening."""
+    """Exit only after net target, trend weakening, and a volatility-adjusted pullback."""
+
     from datetime import datetime, timezone
 
     try:
@@ -72,17 +92,21 @@ def should_take_profit_exit(
         fx = float(eur_sek)
         fee = float(fee_rate)
         buffer = float(sell_price_buffer_pct)
+        peak_bid = float(position.get("peak_bid_eur") or bid)
+        trailing = float(trailing_drawdown_pct)
     except (KeyError, TypeError, ValueError, OverflowError):
         return False
 
-    values = (age_minutes, quantity, cost_basis_per_unit, bid, fx, fee, buffer)
+    values = (age_minutes, quantity, cost_basis_per_unit, bid, fx, fee, buffer, peak_bid, trailing)
     if any(not __import__("math").isfinite(value) for value in values):
         return False
     if age_minutes < min_hold_minutes or quantity <= 0 or cost_basis_per_unit <= 0:
         return False
     if not trend_weakening:
         return False
-    if bid <= 0 or fx <= 0 or not 0 <= fee < 1 or not 0 <= buffer < 1:
+    if bid <= 0 or fx <= 0 or peak_bid <= bid or not 0 <= fee < 1 or not 0 <= buffer < 1:
+        return False
+    if not 0 < trailing < 0.10 or (peak_bid - bid) / peak_bid < trailing:
         return False
 
     cost_total_sek = quantity * cost_basis_per_unit
