@@ -809,6 +809,7 @@ def _run_monitor_only_tick(
                     min_profit_sek=1.0,
                     min_profit_pct=0.004,
                     sell_price_buffer_pct=float(SELL_IOC_PRICE_BUFFER),
+                    trend_weakening=bool(cross_down or momentum_exit),
                 )
                 risk_exit = should_exit_on_confirmed_risk(
                     position,
