@@ -71,16 +71,16 @@ def test_15_minute_exit_accepts_smaller_net_profit_after_all_costs():
     from datetime import datetime, timedelta, timezone
 
     now = datetime.now(timezone.utc)
+    # Conservative net proceeds are 1005 SEK: above the 0.4% target
+    # (1004 SEK), but below the former 1% target (1010 SEK).
+    target_net_sek = 1005.0
+    bid = target_net_sek / (100 * 11.0 * (1.0 - 0.005) * (1.0 - 0.004))
     position = {
         "opened_at": (now - timedelta(minutes=16)).isoformat(),
         "quantity": "100",
         "cost_basis_sek": "10.00",
         "peak_bid_eur": str(bid * 1.02),
     }
-    # Conservative net proceeds are 1005 SEK: above the 0.4% target
-    # (1004 SEK), but below the former 1% target (1010 SEK).
-    target_net_sek = 1005.0
-    bid = target_net_sek / (100 * 11.0 * (1.0 - 0.005) * (1.0 - 0.004))
     assert should_take_profit_exit(
         position, bid_eur=bid, eur_sek=11.0, fee_rate=0.004, now=now,
         trend_weakening=True,
