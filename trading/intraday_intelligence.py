@@ -55,8 +55,9 @@ def should_take_profit_exit(
     min_profit_sek: float = 1.0,
     min_profit_pct: float = 0.004,
     sell_price_buffer_pct: float = 0.005,
+    trend_weakening: bool = False,
 ) -> bool:
-    """Exit after the minimum hold only when conservative net proceeds clear a small target."""
+    """Exit only after net target is met and closed-candle signals confirm weakening."""
     from datetime import datetime, timezone
 
     try:
@@ -78,6 +79,8 @@ def should_take_profit_exit(
     if any(not __import__("math").isfinite(value) for value in values):
         return False
     if age_minutes < min_hold_minutes or quantity <= 0 or cost_basis_per_unit <= 0:
+        return False
+    if not trend_weakening:
         return False
     if bid <= 0 or fx <= 0 or not 0 <= fee < 1 or not 0 <= buffer < 1:
         return False
