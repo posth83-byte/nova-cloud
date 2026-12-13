@@ -1794,6 +1794,7 @@ async def trade_live_scheduler_loop():
                         "market_scan_coverage": result.get("market_scan_coverage"),
                         "watchlist_fast_lane": result.get("watchlist_fast_lane"),
                         "entry_checks": result.get("entry_checks") or {},
+                        "momentum_shadow_research": result.get("momentum_shadow_research") or {},
                         "position_exit_checks": result.get("position_exit_checks") or [],
                         "last_blocker": result.get("last_blocker"),
                         "buying_enabled": result.get("buying_enabled"),
