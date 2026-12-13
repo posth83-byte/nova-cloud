@@ -23,10 +23,52 @@ button{border:0;border-radius:10px;padding:12px 15px;background:var(--accent);co
 .output{padding:12px;border-radius:10px;background:#081525;border:1px solid var(--line);font-size:13px;white-space:pre-wrap;overflow-wrap:anywhere}
 .notice{border-left:3px solid var(--accent);padding:9px 12px;background:#261d1a;border-radius:7px;color:#f4d7c3;font-size:12px;line-height:1.5}
 @media(max-width:600px){.grid{grid-template-columns:1fr}header{position:relative}.product{grid-template-columns:60px 1fr}.product img{width:60px;height:60px}}
+
+/* NEXORA premium storefront-inspired visual system */
+:root{color-scheme:dark;--bg:#060b14;--panel:#0d1726;--line:#25364b;--text:#f4f7fb;--muted:#9baabd;--accent:#f59a38;--accent2:#ffb45c;--good:#69d7a5;--bad:#ff7777}
+html{scroll-behavior:smooth;scroll-padding-top:18px}
+body{min-height:100vh;background:radial-gradient(ellipse at 12% -8%,#26364b 0,transparent 38%),radial-gradient(ellipse at 92% 8%,#542d1738 0,transparent 34%),linear-gradient(180deg,#080f1b 0%,#050912 100%);letter-spacing:.01em}
+body:before{content:"";position:fixed;inset:0;pointer-events:none;opacity:.13;background-image:linear-gradient(#8da0b51a 1px,transparent 1px),linear-gradient(90deg,#8da0b51a 1px,transparent 1px);background-size:42px 42px;mask-image:linear-gradient(to bottom,#000,transparent 80%)}
+header{padding:27px 20px 23px;border-bottom:1px solid #ffffff12;background:#080f1be8;box-shadow:0 12px 35px #0005}
+.wrap{max-width:1120px}
+.eyebrow{display:inline-flex;align-items:center;gap:9px;color:var(--accent2);letter-spacing:3.4px;font-size:10px}
+.eyebrow:before{content:"";width:22px;height:2px;background:var(--accent);box-shadow:0 0 12px #f59a38}
+h1{font-size:clamp(28px,5vw,39px);letter-spacing:-.7px;font-weight:760;margin:10px 0 6px}
+header p{max-width:620px;font-size:13px;margin:0}
+main{max-width:1120px;margin:26px auto;padding:0 18px 64px;gap:18px;position:relative}
+.card{position:relative;background:linear-gradient(145deg,#111e30f5,#0b1422f5);border:1px solid #34445a;border-radius:19px;padding:22px;box-shadow:0 18px 48px #0005,inset 0 1px #ffffff08}
+.card:before{content:"";position:absolute;left:22px;top:0;width:54px;height:2px;background:linear-gradient(90deg,var(--accent),transparent);opacity:.9}
+h2{font-size:18px;letter-spacing:-.2px;margin:0 0 15px;display:flex;align-items:center;gap:10px}
+h2:before{content:"";display:inline-block;width:7px;height:7px;border-radius:2px;background:var(--accent);box-shadow:0 0 12px #f59a3880}
+h3{font-size:15px}
+p{font-size:13px}
+label{font-size:11px;letter-spacing:.04em;color:#c0ccda}
+input,select{padding:13px 14px;border:1px solid #34475f;border-radius:11px;background:#07111e;color:var(--text);transition:border-color .2s,box-shadow .2s}
+input:focus,select:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px #f59a3820}
+button{border-radius:11px;padding:13px 17px;background:linear-gradient(135deg,#ffb45c,#e98227);color:#211306;font-weight:800;letter-spacing:.01em;box-shadow:0 7px 20px #f59a3828;transition:transform .18s,filter .18s,box-shadow .18s}
+button:hover{filter:brightness(1.07);transform:translateY(-1px);box-shadow:0 10px 25px #f59a3840}
+button.secondary{background:#152438;color:#e8eef6;border:1px solid #40536b;box-shadow:none}
+button.secondary:hover{border-color:var(--accent);color:#ffd2a0}
+.actions{gap:10px;margin-top:15px}
+.status{font-size:13px;line-height:1.55}
+.results{gap:11px;margin-top:16px}
+.product{grid-template-columns:88px 1fr;gap:15px;padding:13px;border:1px solid #2c3d53;border-radius:15px;background:linear-gradient(110deg,#0b1727,#0a1320);transition:border-color .2s,transform .2s}
+.product:hover{border-color:#b8753c;transform:translateY(-2px)}
+.product img{width:88px;height:88px;border-radius:11px;background:#17263a}
+.product strong{font-size:14px;line-height:1.4}
+.meta{font-size:11px;line-height:1.5;color:#9eafc3}
+.product button{margin-top:5px}
+.pill{background:#392818;color:#ffc17e;border:1px solid #885326}
+.output{background:#07111e;border-color:#34475f;border-radius:12px}
+.notice{border-left:3px solid var(--accent);background:linear-gradient(90deg,#39251666,#1b1b20);color:#f4d8bd;border-radius:0 11px 11px 0;padding:13px 15px}
+#detailCard{border-color:#8a5a32;box-shadow:0 18px 48px #0005,0 0 0 1px #f59a3810}
+@media(min-width:900px){main{grid-template-columns:1fr 1fr;align-items:start}main>.card:nth-child(1),main>.card:nth-child(2){min-height:100%}main>#detailCard,main>.card:nth-child(4),main>.notice{grid-column:1/-1}}
+@media(max-width:600px){header{padding:22px 17px 18px}.wrap{width:100%}main{padding:0 12px 42px;margin:16px auto;gap:13px}.card{padding:17px;border-radius:16px}.product{grid-template-columns:66px 1fr;gap:11px;padding:10px}.product img{width:66px;height:66px}.product button{width:100%;margin-top:8px}.actions button{flex:1;min-width:130px}}
+
 </style>
 </head>
 <body>
-<header><div class="wrap"><div class="eyebrow">NORDIC VARDA · NEXORA</div><h1>Produktstudio</h1><p>Privat arbetsyta för leverantörssökning, lagerkontroll och marginalberäkning.</p></div></header>
+<header><div class="wrap"><div class="eyebrow">NEXORA · PREMIUM PRODUCT STUDIO</div><h1>Produktstudio</h1><p>En privat arbetsyta för produkturval, lagerkontroll och smarta marginaler.</p></div></header>
 <main>
 <section class="card">
 <h2>1. Säker anslutning</h2>
