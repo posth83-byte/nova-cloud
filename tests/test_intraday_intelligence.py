@@ -60,7 +60,8 @@ def test_15_minute_exit_requires_conservative_net_profit_after_fees():
     # 1.5 EUR bid * 11 SEK/EUR, less the 0.5% sell collar and 0.4% fee
     # gives 163.36 SEK, comfortably above the 101 SEK target basis + 1%.
     assert should_take_profit_exit(
-        position, bid_eur=1.5, eur_sek=11.0, fee_rate=0.004, now=now
+        position, bid_eur=1.5, eur_sek=11.0, fee_rate=0.004, now=now,
+        trend_weakening=True,
     )
 
 
@@ -78,7 +79,8 @@ def test_15_minute_exit_accepts_smaller_net_profit_after_all_costs():
     target_net_sek = 1005.0
     bid = target_net_sek / (100 * 11.0 * (1.0 - 0.005) * (1.0 - 0.004))
     assert should_take_profit_exit(
-        position, bid_eur=bid, eur_sek=11.0, fee_rate=0.004, now=now
+        position, bid_eur=bid, eur_sek=11.0, fee_rate=0.004, now=now,
+        trend_weakening=True,
     )
 
 
@@ -124,4 +126,24 @@ def test_loss_exit_requires_material_net_drawdown_and_confirmed_momentum():
     assert should_exit_on_confirmed_risk(
         position, momentum_confirmed=True,
         bid_eur=8.5, eur_sek=11.0, fee_rate=0.004, max_loss_pct=0.03,
+    )
+
+
+def test_profit_target_is_not_an_automatic_sell_while_trend_is_still_strong():
+    from datetime import datetime, timedelta, timezone
+
+    now = datetime.now(timezone.utc)
+    position = {
+        "opened_at": (now - timedelta(minutes=30)).isoformat(),
+        "quantity": "10",
+        "cost_basis_sek": "10.00",
+    }
+    # Even well above the minimum net target, keep holding until trend weakens.
+    assert not should_take_profit_exit(
+        position, bid_eur=1.5, eur_sek=11.0, fee_rate=0.004, now=now,
+        trend_weakening=False,
+    )
+    assert should_take_profit_exit(
+        position, bid_eur=1.5, eur_sek=11.0, fee_rate=0.004, now=now,
+        trend_weakening=True,
     )
