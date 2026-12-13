@@ -1845,6 +1845,7 @@ def run_live_tick() -> dict[str, Any]:
             # Read-only entry diagnostics make scheduler output explain why
             # the live worker is waiting, without changing trading decisions.
             "position_slots": position_slot_summary,
+            "momentum_shadow_research": shadow_research,
             "entry_checks": {
                 "evaluated": len(entry_checks),
                 "signal_ready": sum(1 for row in entry_checks if row.get("result") == "entry_signal_ready"),
