@@ -3,6 +3,7 @@ from trading.intraday_intelligence import (
     has_fresh_negative_news,
     news_priority_adjustment,
     should_take_profit_exit,
+    profit_trailing_drawdown_pct,
 )
 
 
@@ -56,11 +57,13 @@ def test_15_minute_exit_requires_conservative_net_profit_after_fees():
         "opened_at": (now - timedelta(minutes=16)).isoformat(),
         "quantity": "10",
         "cost_basis_sek": "10.00",
+        "peak_bid_eur": "1.60",
     }
     # 1.5 EUR bid * 11 SEK/EUR, less the 0.5% sell collar and 0.4% fee
     # gives 163.36 SEK, comfortably above the 101 SEK target basis + 1%.
     assert should_take_profit_exit(
-        position, bid_eur=1.5, eur_sek=11.0, fee_rate=0.004, now=now
+        position, bid_eur=1.5, eur_sek=11.0, fee_rate=0.004, now=now,
+        trend_weakening=True,
     )
 
 
@@ -68,17 +71,19 @@ def test_15_minute_exit_accepts_smaller_net_profit_after_all_costs():
     from datetime import datetime, timedelta, timezone
 
     now = datetime.now(timezone.utc)
-    position = {
-        "opened_at": (now - timedelta(minutes=16)).isoformat(),
-        "quantity": "100",
-        "cost_basis_sek": "10.00",
-    }
     # Conservative net proceeds are 1005 SEK: above the 0.4% target
     # (1004 SEK), but below the former 1% target (1010 SEK).
     target_net_sek = 1005.0
     bid = target_net_sek / (100 * 11.0 * (1.0 - 0.005) * (1.0 - 0.004))
+    position = {
+        "opened_at": (now - timedelta(minutes=16)).isoformat(),
+        "quantity": "100",
+        "cost_basis_sek": "10.00",
+        "peak_bid_eur": str(bid * 1.02),
+    }
     assert should_take_profit_exit(
-        position, bid_eur=bid, eur_sek=11.0, fee_rate=0.004, now=now
+        position, bid_eur=bid, eur_sek=11.0, fee_rate=0.004, now=now,
+        trend_weakening=True,
     )
 
 
@@ -125,3 +130,57 @@ def test_loss_exit_requires_material_net_drawdown_and_confirmed_momentum():
         position, momentum_confirmed=True,
         bid_eur=8.5, eur_sek=11.0, fee_rate=0.004, max_loss_pct=0.03,
     )
+
+
+def test_profit_target_is_not_an_automatic_sell_while_trend_is_still_strong():
+    from datetime import datetime, timedelta, timezone
+
+    now = datetime.now(timezone.utc)
+    position = {
+        "opened_at": (now - timedelta(minutes=30)).isoformat(),
+        "quantity": "10",
+        "cost_basis_sek": "10.00",
+        "peak_bid_eur": "1.60",
+    }
+    # Even well above the minimum net target, keep holding until trend weakens.
+    assert not should_take_profit_exit(
+        position, bid_eur=1.5, eur_sek=11.0, fee_rate=0.004, now=now,
+        trend_weakening=False,
+    )
+    assert should_take_profit_exit(
+        position, bid_eur=1.5, eur_sek=11.0, fee_rate=0.004, now=now,
+        trend_weakening=True,
+    )
+
+
+
+def test_profit_exit_requires_peak_retracement_as_well_as_weakening_trend():
+    from datetime import datetime, timedelta, timezone
+
+    now = datetime.now(timezone.utc)
+    position = {
+        "opened_at": (now - timedelta(minutes=30)).isoformat(),
+        "quantity": "10",
+        "cost_basis_sek": "10.00",
+        "peak_bid_eur": "1.60",
+    }
+    common = {
+        "position": position,
+        "eur_sek": 11.0,
+        "fee_rate": 0.004,
+        "now": now,
+        "trend_weakening": True,
+        "trailing_drawdown_pct": 0.01,
+    }
+    # A weakening signal alone must not sell while price is still near its peak.
+    assert not should_take_profit_exit(bid_eur=1.59, **common)
+    # A confirmed pullback from the high-water mark can release the profit exit.
+    assert should_take_profit_exit(bid_eur=1.50, **common)
+
+
+def test_profit_trailing_distance_expands_with_volatility():
+    calm = [{"high": 100.5, "low": 99.5, "close": 100} for _ in range(8)]
+    volatile = [{"high": 104, "low": 96, "close": 100} for _ in range(8)]
+    assert profit_trailing_drawdown_pct(calm) < profit_trailing_drawdown_pct(volatile)
+    assert 0.008 <= profit_trailing_drawdown_pct(calm) <= 0.025
+    assert 0.008 <= profit_trailing_drawdown_pct(volatile) <= 0.025

@@ -20,6 +20,7 @@ from trading.news_radar import build_news_radar
 from trading.intraday_intelligence import (
     build_news_symbol_map, news_priority_adjustment, has_fresh_negative_news,
     should_take_profit_exit, should_exit_on_confirmed_risk,
+    profit_trailing_drawdown_pct,
 )
 from trading.momentum_shadow import run_momentum_shadow_research
 
@@ -769,6 +770,10 @@ def _run_monitor_only_tick(
         if not market:
             continue
         try:
+            current_bid = _d(market.get("bid") or "0")
+            if current_bid > ZERO:
+                previous_peak = _d(position.get("peak_bid_eur") or current_bid)
+                position["peak_bid_eur"] = format(max(previous_peak, current_bid), "f")
             history = fetch_ohlc_candles(
                 str(symbol), interval=5, api_pair=market.get("api_pair"),
                 min_order_qty=market.get("min_order_qty"),
@@ -809,6 +814,8 @@ def _run_monitor_only_tick(
                     min_profit_sek=1.0,
                     min_profit_pct=0.004,
                     sell_price_buffer_pct=float(SELL_IOC_PRICE_BUFFER),
+                    trend_weakening=bool(cross_down or momentum_exit),
+                    trailing_drawdown_pct=profit_trailing_drawdown_pct(candles),
                 )
                 risk_exit = should_exit_on_confirmed_risk(
                     position,
@@ -850,6 +857,7 @@ def _run_monitor_only_tick(
     worker["last_monitor_warnings"] = warnings
     worker["last_monitor_error"] = "; ".join(warnings)[:200] if warnings else None
     worker["last_monitor_at"] = now.isoformat()
+    state["positions"] = positions
     state["worker"] = worker
     next_revision = save_live_state(state, revision)
     status = "monitor_only_emergency_stopped" if state.get("emergency_stop") else "monitor_only_paused"
@@ -1326,6 +1334,12 @@ def run_live_tick() -> dict[str, Any]:
             candles = history.get("candles") or []
             if len(candles) < 37:
                 continue
+            position = positions.get(symbol)
+            if position:
+                current_bid = _d(market.get("bid") or "0")
+                if current_bid > ZERO:
+                    previous_peak = _d(position.get("peak_bid_eur") or current_bid)
+                    position["peak_bid_eur"] = format(max(previous_peak, current_bid), "f")
             candle_time = int(candles[-1]["timestamp"])
             last_processed = int(processed.get(symbol) or 0)
             if last_processed >= candle_time:
@@ -1335,7 +1349,12 @@ def run_live_tick() -> dict[str, Any]:
             cross_up, cross_down = _cross_signal(
                 candles, after_timestamp=last_processed
             )
-            position = positions.get(symbol)
+            momentum_exit = _momentum_exit_signal(
+                candles, after_timestamp=last_processed
+            )
+            # Profit is a floor, not an automatic trigger: let positive momentum run.
+            # Exit only when a closed-candle bearish crossover or momentum reversal
+            # confirms that the move is weakening.
             take_profit_exit = bool(position) and should_take_profit_exit(
                 position,
                 bid_eur=float(market.get("bid") or 0),
@@ -1346,9 +1365,8 @@ def run_live_tick() -> dict[str, Any]:
                 min_profit_sek=1.0,
                 min_profit_pct=0.004,
                 sell_price_buffer_pct=float(SELL_IOC_PRICE_BUFFER),
-            )
-            momentum_exit = _momentum_exit_signal(
-                candles, after_timestamp=last_processed
+                trend_weakening=bool(cross_down or momentum_exit),
+                trailing_drawdown_pct=profit_trailing_drawdown_pct(candles),
             )
             risk_exit = bool(position) and should_exit_on_confirmed_risk(
                 position,
@@ -1623,6 +1641,7 @@ def run_live_tick() -> dict[str, Any]:
             worker["processed_candles"] = dict(list(processed.items())[-100:])
             worker["market_scan_at"] = dict(list(market_scan_at.items())[-150:])
             worker["watchlist_cursor"] = next_cursor
+            state["positions"] = positions
             state["worker"] = worker
             revision = save_live_state(state, revision)
             current_open_orders = get_open_orders()
@@ -1802,6 +1821,8 @@ def run_live_tick() -> dict[str, Any]:
             "last_position_slot_summary": position_slot_summary,
             "region_restricted_assets": sorted(region_restricted_assets),
         })
+        if not order_sent:
+            state["positions"] = positions
         state["worker"] = worker
         revision = save_live_state(state, revision)
         return {
