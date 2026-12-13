@@ -1336,6 +1336,12 @@ def run_live_tick() -> dict[str, Any]:
                 candles, after_timestamp=last_processed
             )
             position = positions.get(symbol)
+            momentum_exit = _momentum_exit_signal(
+                candles, after_timestamp=last_processed
+            )
+            # Profit is a floor, not an automatic trigger: let positive momentum run.
+            # Exit only when a closed-candle bearish crossover or momentum reversal
+            # confirms that the move is weakening.
             take_profit_exit = bool(position) and should_take_profit_exit(
                 position,
                 bid_eur=float(market.get("bid") or 0),
@@ -1346,9 +1352,7 @@ def run_live_tick() -> dict[str, Any]:
                 min_profit_sek=1.0,
                 min_profit_pct=0.004,
                 sell_price_buffer_pct=float(SELL_IOC_PRICE_BUFFER),
-            )
-            momentum_exit = _momentum_exit_signal(
-                candles, after_timestamp=last_processed
+                trend_weakening=bool(cross_down or momentum_exit),
             )
             risk_exit = bool(position) and should_exit_on_confirmed_risk(
                 position,
