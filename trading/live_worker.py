@@ -1641,6 +1641,7 @@ def run_live_tick() -> dict[str, Any]:
             worker["processed_candles"] = dict(list(processed.items())[-100:])
             worker["market_scan_at"] = dict(list(market_scan_at.items())[-150:])
             worker["watchlist_cursor"] = next_cursor
+            state["positions"] = positions
             state["worker"] = worker
             revision = save_live_state(state, revision)
             current_open_orders = get_open_orders()
@@ -1820,7 +1821,8 @@ def run_live_tick() -> dict[str, Any]:
             "last_position_slot_summary": position_slot_summary,
             "region_restricted_assets": sorted(region_restricted_assets),
         })
-        state["positions"] = positions
+        if not order_sent:
+            state["positions"] = positions
         state["worker"] = worker
         revision = save_live_state(state, revision)
         return {
