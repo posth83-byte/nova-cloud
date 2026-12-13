@@ -90,11 +90,11 @@ def _safe_cj_error(error):
     import re
 
     message = str(error)
-    match = re.search(r"CJ API error (\\d+)\\s*:\\s*(.*)", message, re.IGNORECASE)
+    match = re.search(r"CJ API error (\d+)\s*:\s*(.*)", message, re.IGNORECASE)
     if match:
         code, detail = match.group(1), match.group(2)
     else:
-        http_match = re.search(r"CJ API HTTP (\\d+)", message, re.IGNORECASE)
+        http_match = re.search(r"CJ API HTTP (\d+)", message, re.IGNORECASE)
         code = "HTTP_" + http_match.group(1) if http_match else "CONNECTION_ERROR"
         detail = message.split(":", 1)[-1].strip() if ":" in message else message
         try:
@@ -104,9 +104,9 @@ def _safe_cj_error(error):
                 detail = str(parsed.get("message") or parsed.get("msg") or "CJ rejected the request.")
         except (TypeError, ValueError):
             pass
-    detail = re.sub(r"(?i)(accessToken|refreshToken|apiKey|CJ-Access-Token)[\\s\"=:]+[^,\\s\"}]+", r"\\1=[REDACTED]", str(detail))
-    detail = re.sub(r"(?i)Bearer\\s+\\S+", "Bearer [REDACTED]", detail)
-    detail = re.sub(r"[^\\w\\s.,:;()/-]", "", detail)
+    detail = re.sub(r"(?i)(accessToken|refreshToken|apiKey|CJ-Access-Token)[\s\"=:]+[^,\s\"}]+", r"\1=[REDACTED]", str(detail))
+    detail = re.sub(r"(?i)Bearer\s+\S+", "Bearer [REDACTED]", detail)
+    detail = re.sub(r"[^\w\s.,:;()/-]", "", detail)
     return {"code": str(code)[:40], "message": detail[:180] or "CJ request failed."}
 
 
