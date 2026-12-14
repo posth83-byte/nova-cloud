@@ -118,7 +118,8 @@ class LiveWorkerTests(unittest.TestCase):
             )
         self.assertEqual(len(result["pairs"]), 10)
         self.assertEqual(run_research.call_count, 10)
-        self.assertNotIn("COIN11/EUR", [row["symbol"] for row in result["pairs"]])
+        self.assertNotIn("COIN2/EUR", [row["symbol"] for row in result["pairs"]])
+        self.assertNotIn("COIN5/EUR", [row["symbol"] for row in result["pairs"]])
         self.assertFalse(result["orders_enabled"])
         self.assertFalse(result["execution_enabled"])
 
