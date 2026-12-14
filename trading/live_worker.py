@@ -1334,6 +1334,21 @@ def run_live_tick() -> dict[str, Any]:
             candles = history.get("candles") or []
             if len(candles) < 37:
                 continue
+            # Feed every freshly fetched market history into paper-only strategy
+            # research independently of the live entry signal. Without this,
+            # the shadow selector has no candle data and always reports no_candidates.
+            shadow_candles_by_symbol[symbol] = candles
+            shadow_spread = market.get("spread_pct")
+            try:
+                shadow_spread_value = float(shadow_spread)
+                if (
+                    not __import__("math").isfinite(shadow_spread_value)
+                    or shadow_spread_value > 5.0
+                ):
+                    shadow_spread_value = 0.20
+            except (TypeError, ValueError, OverflowError):
+                shadow_spread_value = 0.20
+            shadow_spread_by_symbol[symbol] = max(0.0, shadow_spread_value)
             position = positions.get(symbol)
             if position:
                 current_bid = _d(market.get("bid") or "0")
