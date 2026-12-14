@@ -879,7 +879,7 @@ def _run_monitor_only_tick(
 
 
 MOMENTUM_SHADOW_RESEARCH_INTERVAL_SECONDS = 3600
-MAX_MOMENTUM_SHADOW_RESEARCH_PAIRS = 3
+MAX_MOMENTUM_SHADOW_RESEARCH_PAIRS = 10
 
 
 def _maybe_run_momentum_shadow_research(
