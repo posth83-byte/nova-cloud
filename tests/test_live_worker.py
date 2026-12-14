@@ -172,6 +172,17 @@ class LiveWorkerTests(unittest.TestCase):
         self.assertEqual(counts["unknown_position_count"], 0)
         self.assertEqual(positions, original)
 
+    def test_untradeable_dust_is_not_an_active_position_for_reentry(self):
+        dust = {"quantity": "0.0000002383", "base_asset": "XETH"}
+        market = {
+            "symbol": "ETH/EUR", "bid": "3000",
+            "min_order_qty": "0.002", "min_cost_quote": "0.45",
+        }
+        self.assertFalse(live_worker._position_is_tradeable(dust, market))
+        tradeable = {"quantity": "0.01", "base_asset": "XETH"}
+        self.assertTrue(live_worker._position_is_tradeable(tradeable, market))
+        self.assertIsNone(live_worker._position_is_tradeable(dust, None))
+
     def test_three_tradeable_positions_fill_all_open_position_slots(self):
         positions = {
             "BTC/EUR": {"quantity": "0.01"},
@@ -586,6 +597,37 @@ class LiveWorkerTests(unittest.TestCase):
         self.assertEqual(updated["positions"]["LINK/EUR"]["quantity"], "2")
         self.assertEqual(updated["positions"]["LINK/EUR"]["cost_basis_sek"], "55.22")
         self.assertIn("a" * 32, updated["applied_order_ids"])
+
+    def test_buy_merges_into_dust_and_restarts_position_hold_clock(self):
+        self.state["cash_sek"] = "1000.00"
+        self.state["positions"] = {
+            "ETH/EUR": {
+                "quantity": "0.00000023",
+                "cost_basis_sek": "1381.05",
+                "base_asset": "XETH",
+                "opened_at": "2026-12-08T02:24:02+00:00",
+                "basis_estimated": True,
+                "reconciled_from_kraken_balance": True,
+            }
+        }
+        intent = {
+            "client_order_id": "h" * 32,
+            "pair_symbol": "ETH/EUR",
+            "base_asset": "XETH",
+            "side": "buy",
+            "updated_at": "2026-12-14T05:10:00+00:00",
+            "exchange_result": {
+                "vol_exec": "0.01", "cost": "0.30", "fee": "0.003",
+            },
+        }
+        updated = live_worker._apply_intent_fill(
+            self.state, intent, Decimal("11")
+        )
+        position = updated["positions"]["ETH/EUR"]
+        self.assertEqual(position["quantity"], "0.01000023")
+        self.assertEqual(position["opened_at"], intent["updated_at"])
+        self.assertTrue(position["basis_estimated"])
+        self.assertTrue(position["reconciled_from_kraken_balance"])
 
     def test_confirmed_buy_reconciliation_uses_actual_exchange_cash_not_stale_ledger(self):
         state = dict(self.state)
