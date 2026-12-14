@@ -88,6 +88,40 @@ class LiveWorkerTests(unittest.TestCase):
         research.assert_not_called()
         self.assertEqual(result["status"], "completed")
 
+    def test_shadow_research_covers_up_to_ten_best_scanned_markets(self):
+        now = datetime(2026, 12, 14, 12, 0, tzinfo=timezone.utc)
+        worker = {}
+        checks = [
+            {
+                "symbol": f"COIN{index}/EUR",
+                "blockers": ["momentum"] * (index % 3),
+                "momentum_metrics": {"momentum_12_pct": float(index)},
+            }
+            for index in range(12)
+        ]
+        candles = {
+            row["symbol"]: [{"timestamp": 1_700_000_000, "close": 100.0}]
+            for row in checks
+        }
+        research_result = {
+            "mode": "paper_shadow_research_only",
+            "execution_enabled": False,
+            "orders_enabled": False,
+            "withdrawals_enabled": False,
+        }
+        with patch.object(
+            live_worker, "run_momentum_shadow_research",
+            return_value=research_result,
+        ) as run_research:
+            result = live_worker._maybe_run_momentum_shadow_research(
+                worker, checks, candles, {}, {"fee_rate": 0.01}, now,
+            )
+        self.assertEqual(len(result["pairs"]), 10)
+        self.assertEqual(run_research.call_count, 10)
+        self.assertNotIn("COIN11/EUR", [row["symbol"] for row in result["pairs"]])
+        self.assertFalse(result["orders_enabled"])
+        self.assertFalse(result["execution_enabled"])
+
     def test_minimum_buy_budget_excludes_held_pairs_and_reserves_execution_costs(self):
         markets = [
             {
