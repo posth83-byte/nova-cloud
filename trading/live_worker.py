@@ -1158,7 +1158,7 @@ def run_live_tick() -> dict[str, Any]:
         ]
         markets_result = scan_markets(
             quote="EUR", limit=100, include_symbols=include_symbols,
-            include_assets=held_asset_codes,
+            include_assets=held_asset_codes, include_all=True,
         )
         markets = markets_result.get("markets") or []
         by_symbol = {str(row.get("symbol", "")).upper(): row for row in markets}
