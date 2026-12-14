@@ -63,8 +63,12 @@ class LiveWorkerTests(unittest.TestCase):
                 {"fee_rate": "0.01", "slippage_rate": "0.0015"},
                 now,
             )
-        research.assert_called_once()
+        self.assertEqual(research.call_count, 2)
+        self.assertEqual(research.call_args_list[0].kwargs["fee_rate"], 0.01)
+        self.assertEqual(research.call_args_list[1].kwargs["fee_rate"], 0.008)
         self.assertEqual(result["status"], "completed")
+        self.assertEqual(result["pairs"][0]["historical_fee_sensitivity"]["fee_rate_per_side"], 0.008)
+        self.assertFalse(result["pairs"][0]["historical_fee_sensitivity"]["orders_enabled"])
         self.assertEqual(len(result["pairs"]), 1)
         self.assertEqual(worker["last_momentum_shadow_research_at"], now.isoformat())
 
@@ -117,7 +121,15 @@ class LiveWorkerTests(unittest.TestCase):
                 worker, checks, candles, {}, {"fee_rate": 0.01}, now,
             )
         self.assertEqual(len(result["pairs"]), 10)
-        self.assertEqual(run_research.call_count, 10)
+        self.assertEqual(run_research.call_count, 20)
+        self.assertEqual(
+            [call.kwargs["fee_rate"] for call in run_research.call_args_list[:2]],
+            [0.01, 0.008],
+        )
+        self.assertTrue(all(
+            row["historical_fee_sensitivity"]["orders_enabled"] is False
+            for row in result["pairs"]
+        ))
         self.assertNotIn("COIN2/EUR", [row["symbol"] for row in result["pairs"]])
         self.assertNotIn("COIN5/EUR", [row["symbol"] for row in result["pairs"]])
         self.assertFalse(result["orders_enabled"])
@@ -1220,7 +1232,11 @@ class LiveWorkerTests(unittest.TestCase):
             self.assertFalse(result["execution_enabled"])
             self.assertFalse(result["orders_enabled"])
             self.assertEqual(result["pairs"][0]["symbol"], "ETH/EUR")
-            self.assertEqual(run_research.call_count, 2)
+            self.assertEqual(run_research.call_count, 4)
+            self.assertEqual(
+                [call.kwargs["fee_rate"] for call in run_research.call_args_list],
+                [0.01, 0.008, 0.01, 0.008],
+            )
             # A second tick inside the one-hour interval reuses the saved report.
             again = live_worker._maybe_run_momentum_shadow_research(
                 worker, checks, candles, {"ETH/EUR": 0.3, "XBT/EUR": 0.2},
@@ -1228,7 +1244,7 @@ class LiveWorkerTests(unittest.TestCase):
                 now + timedelta(minutes=10),
             )
             self.assertEqual(again, result)
-            self.assertEqual(run_research.call_count, 2)
+            self.assertEqual(run_research.call_count, 4)
 
     def test_live_watchlist_keeps_fast_lane_and_scans_oldest_markets_first(self):
         candidates = [

@@ -934,17 +934,40 @@ def _maybe_run_momentum_shadow_research(
     slippage_value = risk.get("slippage_rate")
     fee_rate = float(0.01 if fee_value is None else fee_value)
     slippage_rate = float(0.0015 if slippage_value is None else slippage_value)
+    # Compare the conservative configured fee with the fee observed in recent
+    # Kraken fills. The 0.8% figure is research-only sensitivity, never a live
+    # risk/configuration change; exchange fees can vary by account tier.
+    observed_fee_sensitivity_rate = 0.008
     results = []
     for row in selected:
         symbol = str(row.get("symbol") or "").upper()
+        candles = candles_by_symbol[symbol]
+        spread = float(spread_by_symbol.get(symbol, 0.20))
         try:
             research = run_momentum_shadow_research(
-                candles_by_symbol[symbol],
-                spread_pct=float(spread_by_symbol.get(symbol, 0.20)),
+                candles,
+                spread_pct=spread,
                 fee_rate=fee_rate,
                 slippage_rate=slippage_rate,
             )
-            results.append({"symbol": symbol, **research})
+            observed_fee_sensitivity = run_momentum_shadow_research(
+                candles,
+                spread_pct=spread,
+                fee_rate=observed_fee_sensitivity_rate,
+                slippage_rate=slippage_rate,
+            )
+            results.append({
+                "symbol": symbol,
+                **research,
+                "historical_fee_sensitivity": {
+                    "fee_rate_per_side": observed_fee_sensitivity_rate,
+                    "note": "Paper-only comparison using approximately 0.8% observed in recent Kraken fills; not an account fee guarantee.",
+                    "variants": observed_fee_sensitivity.get("variants") or {},
+                    "execution_enabled": False,
+                    "orders_enabled": False,
+                    "withdrawals_enabled": False,
+                },
+            })
         except Exception as exc:
             results.append({
                 "symbol": symbol,
@@ -953,6 +976,12 @@ def _maybe_run_momentum_shadow_research(
                 "execution_enabled": False,
                 "orders_enabled": False,
                 "withdrawals_enabled": False,
+                "historical_fee_sensitivity": {
+                    "fee_rate_per_side": observed_fee_sensitivity_rate,
+                    "execution_enabled": False,
+                    "orders_enabled": False,
+                    "withdrawals_enabled": False,
+                },
             })
 
     summary = {
