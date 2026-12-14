@@ -228,7 +228,10 @@ def _position_is_tradeable(position: dict[str, Any], market: dict[str, Any] | No
         bid = _d(market.get("bid") or "0")
         min_qty = _d(market.get("min_order_qty"))
         min_cost = _d(market.get("min_cost_quote"))
-        if quantity < ZERO or bid <= ZERO or min_qty < ZERO or min_cost < ZERO:
+        if (
+            quantity < ZERO or bid <= ZERO or min_qty < ZERO or min_cost < ZERO
+            or (min_qty <= ZERO and min_cost <= ZERO)
+        ):
             return None
         conservative_limit = bid * (Decimal("1") - SELL_IOC_PRICE_BUFFER)
         if conservative_limit <= ZERO:
