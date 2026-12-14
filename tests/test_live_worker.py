@@ -1232,7 +1232,11 @@ class LiveWorkerTests(unittest.TestCase):
             self.assertFalse(result["execution_enabled"])
             self.assertFalse(result["orders_enabled"])
             self.assertEqual(result["pairs"][0]["symbol"], "ETH/EUR")
-            self.assertEqual(run_research.call_count, 2)
+            self.assertEqual(run_research.call_count, 4)
+            self.assertEqual(
+                [call.kwargs["fee_rate"] for call in run_research.call_args_list],
+                [0.01, 0.008, 0.01, 0.008],
+            )
             # A second tick inside the one-hour interval reuses the saved report.
             again = live_worker._maybe_run_momentum_shadow_research(
                 worker, checks, candles, {"ETH/EUR": 0.3, "XBT/EUR": 0.2},
@@ -1240,7 +1244,7 @@ class LiveWorkerTests(unittest.TestCase):
                 now + timedelta(minutes=10),
             )
             self.assertEqual(again, result)
-            self.assertEqual(run_research.call_count, 2)
+            self.assertEqual(run_research.call_count, 4)
 
     def test_live_watchlist_keeps_fast_lane_and_scans_oldest_markets_first(self):
         candidates = [
