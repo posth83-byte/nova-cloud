@@ -128,7 +128,7 @@ def _round_money(value: Decimal) -> Decimal:
 
 LOSS_REENTRY_COOLDOWN_MINUTES = 60
 PROFIT_REENTRY_COOLDOWN_MINUTES = 20
-MIN_LIVE_HOURLY_MOMENTUM_PCT = 2.5
+MIN_LIVE_HOURLY_MOMENTUM_PCT = 1.5
 
 
 def _live_entry_has_cost_edge(candles: list[dict[str, Any]]) -> bool:
@@ -1490,7 +1490,7 @@ def run_live_tick() -> dict[str, Any]:
                     cost_edge_blocker = (
                         "hourly_momentum_unavailable"
                         if hourly_momentum_pct is None
-                        else "hourly_momentum_below_2_5_pct"
+                        else "hourly_momentum_below_required_pct"
                         if hourly_momentum_pct < MIN_LIVE_HOURLY_MOMENTUM_PCT
                         else "hourly_cost_edge_check_failed"
                     )
