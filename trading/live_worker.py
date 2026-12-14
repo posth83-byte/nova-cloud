@@ -1441,7 +1441,7 @@ def run_live_tick() -> dict[str, Any]:
                 )
                 if not active_position else {}
             )
-            cost_edge = not position and _live_entry_has_cost_edge(candles)
+            cost_edge = not active_position and _live_entry_has_cost_edge(candles)
             if not active_position:
                 closes = []
                 for candle in candles:
