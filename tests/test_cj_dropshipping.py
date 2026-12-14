@@ -141,13 +141,13 @@ class CJDropshippingCatalogTests(unittest.TestCase):
         mock_request.assert_called_once()
         mock_token.assert_called_once()
 
-    @patch("cj_dropshipping.urllib.request.urlopen", side_effect=TimeoutError("timeout"))
     def test_rate_limit_activates_fail_closed_cooldown(self):
         cj._activate_rate_limit_cooldown()
         self.assertGreater(cj._rate_limit_remaining(), 0)
         with self.assertRaisesRegex(RuntimeError, "rate-limit cooldown active"):
             cj._ensure_not_rate_limited()
 
+    @patch("cj_dropshipping.urllib.request.urlopen", side_effect=TimeoutError("timeout"))
     def test_api_timeout_is_normalized(self, mock_urlopen):
         with self.assertRaisesRegex(RuntimeError, "connection failed or timed out"):
             _request("GET", "/product/listV2")
