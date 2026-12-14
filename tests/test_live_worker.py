@@ -33,6 +33,61 @@ class LiveWorkerTests(unittest.TestCase):
         self.trade_journal_patcher.start()
         self.addCleanup(self.trade_journal_patcher.stop)
 
+    def test_shadow_research_retries_stale_no_candidates_with_fresh_candles(self):
+        now = datetime.now(timezone.utc)
+        candles = [
+            {"timestamp": 1_700_000_000 + index * 300, "close": 100.0 + index}
+            for index in range(80)
+        ]
+        worker = {
+            "last_momentum_shadow_research_at": (now - timedelta(minutes=5)).isoformat(),
+            "last_momentum_shadow_research": {
+                "status": "no_candidates", "pairs": [],
+            },
+        }
+        research_result = {
+            "mode": "paper_shadow_research_only",
+            "execution_enabled": False,
+            "orders_enabled": False,
+            "withdrawals_enabled": False,
+        }
+        with patch.object(
+            live_worker, "run_momentum_shadow_research",
+            return_value=research_result,
+        ) as research:
+            result = live_worker._maybe_run_momentum_shadow_research(
+                worker,
+                [{"symbol": "TEST/EUR", "blockers": ["momentum_waiting"]}],
+                {"TEST/EUR": candles},
+                {"TEST/EUR": 0.1},
+                {"fee_rate": "0.01", "slippage_rate": "0.0015"},
+                now,
+            )
+        research.assert_called_once()
+        self.assertEqual(result["status"], "completed")
+        self.assertEqual(len(result["pairs"]), 1)
+        self.assertEqual(worker["last_momentum_shadow_research_at"], now.isoformat())
+
+    def test_completed_shadow_research_keeps_hourly_interval(self):
+        now = datetime.now(timezone.utc)
+        worker = {
+            "last_momentum_shadow_research_at": (now - timedelta(minutes=5)).isoformat(),
+            "last_momentum_shadow_research": {
+                "status": "completed", "pairs": [{"symbol": "TEST/EUR"}],
+            },
+        }
+        with patch.object(live_worker, "run_momentum_shadow_research") as research:
+            result = live_worker._maybe_run_momentum_shadow_research(
+                worker,
+                [{"symbol": "TEST/EUR", "blockers": ["momentum_waiting"]}],
+                {"TEST/EUR": [{"timestamp": 1_700_000_000, "close": 100.0}]},
+                {"TEST/EUR": 0.1},
+                {"fee_rate": "0.01", "slippage_rate": "0.0015"},
+                now,
+            )
+        research.assert_not_called()
+        self.assertEqual(result["status"], "completed")
+
     def test_minimum_buy_budget_excludes_held_pairs_and_reserves_execution_costs(self):
         markets = [
             {
