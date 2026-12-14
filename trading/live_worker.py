@@ -893,7 +893,15 @@ def _maybe_run_momentum_shadow_research(
     """Run a bounded paper-only comparison hourly; never touches order paths."""
     previous = worker.get("last_momentum_shadow_research")
     last_at = worker.get("last_momentum_shadow_research_at")
-    if last_at:
+    previous_status = previous.get("status") if isinstance(previous, dict) else None
+    has_research_inputs = any(
+        row.get("symbol") in candles_by_symbol for row in entry_checks
+    )
+    # A previous no_candidates result may have been produced by the old
+    # empty-candle wiring. Retry as soon as fresh candles are now available;
+    # otherwise keep the normal hourly bound for completed/error research.
+    retry_empty_research = previous_status == "no_candidates" and has_research_inputs
+    if last_at and not retry_empty_research:
         try:
             last_time = datetime.fromisoformat(str(last_at).replace("Z", "+00:00"))
             if last_time.tzinfo is None:
