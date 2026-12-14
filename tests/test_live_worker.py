@@ -294,7 +294,9 @@ class LiveWorkerTests(unittest.TestCase):
         self.assertIn("ETH/EUR", reconciled)
 
     def test_live_entry_requires_extra_hourly_cost_edge(self):
-        weak = [{"close": 100.0 + i * 0.15} for i in range(13)]
+        # 12 intervals at 0.10 each produce about 1.2% momentum,
+        # below the relaxed 1.5% live-only threshold.
+        weak = [{"close": 100.0 + i * 0.10} for i in range(13)]
         strong = [{"close": 100.0 + i * 0.25} for i in range(13)]
         self.assertFalse(live_worker._live_entry_has_cost_edge(weak))
         self.assertTrue(live_worker._live_entry_has_cost_edge(strong))
