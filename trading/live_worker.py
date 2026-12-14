@@ -57,10 +57,10 @@ MAX_SPREAD_PCT = 0.35
 MAX_SELL_SPREAD_PCT = Decimal("1.00")
 MAX_PROFIT_EXIT_SPREAD_PCT = Decimal("1.25")
 MIN_TURNOVER_EUR = 10_000.0
-# Keep the best 15 opportunities on every tick and use the remaining slots
-# for oldest-first coverage. With ~100 markets this refreshes the full universe
-# in roughly two ticks without flooding Kraken with one request per market.
-MAX_LIVE_WATCHLIST = 15
+# Keep the best 10 opportunities on every tick and use the remaining slots
+# for oldest-first coverage. Scanning 20 markets per five-minute tick shortens
+# the full-universe refresh cycle while keeping requests bounded and sequential.
+MAX_LIVE_WATCHLIST = 20
 LIVE_PRIORITY_MARKETS = 10
 # IOC exits must be marketable against a slightly moving order book. Keep a
 # strict 0.5% price collar so the remainder is canceled rather than selling
