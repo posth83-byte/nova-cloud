@@ -21,9 +21,41 @@ _TOKEN_STATE = {"access_token": "", "refresh_token": "", "expires_at": 0.0}
 _CATALOG_CACHE = {}
 _CATALOG_CACHE_LOCK = threading.Lock()
 _CATALOG_CACHE_TTL_SECONDS = 900
+# CJ's IP/account 429 limit can persist for a full day. Fail closed instead of
+# repeatedly hitting the supplier and extending the lockout.
+_CJ_RATE_LIMIT_COOLDOWN_SECONDS = 24 * 60 * 60
+_CJ_RATE_LIMIT_LOCK = threading.Lock()
+_CJ_RATE_LIMIT_UNTIL = 0.0
+
+
+def _rate_limit_remaining():
+    with _CJ_RATE_LIMIT_LOCK:
+        return max(0, int(_CJ_RATE_LIMIT_UNTIL - time.time()))
+
+
+def _activate_rate_limit_cooldown():
+    global _CJ_RATE_LIMIT_UNTIL
+    with _CJ_RATE_LIMIT_LOCK:
+        _CJ_RATE_LIMIT_UNTIL = max(
+            _CJ_RATE_LIMIT_UNTIL, time.time() + _CJ_RATE_LIMIT_COOLDOWN_SECONDS
+        )
+
+
+def _is_rate_limit_error(error):
+    message = str(error).lower()
+    return "http 429" in message or "error 429" in message or "1600200" in message or "too many requests" in message
+
+
+def _ensure_not_rate_limited():
+    remaining = _rate_limit_remaining()
+    if remaining:
+        raise RuntimeError(
+            f"CJ rate-limit cooldown active; retry in approximately {remaining} seconds."
+        )
 
 
 def _request(method, path, payload=None, access_token=""):
+    _ensure_not_rate_limited()
     url = CJ_API_BASE + path
     body = None if payload is None else json.dumps(payload).encode("utf-8")
     headers = {"Accept": "application/json", "User-Agent": "NOVA-Nordic-Varda"}
@@ -37,6 +69,8 @@ def _request(method, path, payload=None, access_token=""):
             result = json.loads(response.read().decode("utf-8"))
     except urllib.error.HTTPError as error:
         detail = error.read().decode("utf-8", errors="replace")[:400]
+        if error.code == 429:
+            _activate_rate_limit_cooldown()
         raise RuntimeError(f"CJ API HTTP {error.code}: {detail}") from error
     except (urllib.error.URLError, TimeoutError) as error:
         raise RuntimeError("CJ API connection failed or timed out.") from error
@@ -46,7 +80,10 @@ def _request(method, path, payload=None, access_token=""):
         raise RuntimeError("CJ API returned an invalid response.")
     code = result.get("code")
     if code not in (None, 0, 200):
-        raise RuntimeError(f"CJ API error {code}: {str(result.get('message') or 'Unknown error')[:240]}")
+        message = str(result.get("message") or "Unknown error")[:240]
+        if str(code) == "429" or str(code) == "1600200" or "too many requests" in message.lower():
+            _activate_rate_limit_cooldown()
+        raise RuntimeError(f"CJ API error {code}: {message}")
     return result
 
 
@@ -287,6 +324,8 @@ async def cj_status():
         "connection_verified": False,
         "authentication": "access_token" if has_direct_token else ("api_key" if has_api_key else "missing"),
         "refresh_token_configured": has_refresh,
+        "rate_limit_cooldown_active": bool(_rate_limit_remaining()),
+        "rate_limit_retry_after_seconds": _rate_limit_remaining(),
         "catalog_mode": "read_only",
         "order_creation_enabled": False,
         "supplier_payment_enabled": False,
@@ -408,6 +447,15 @@ async def cj_search_products(
         message = str(error)
         if "credentials are not configured" in message:
             raise HTTPException(status_code=503, detail="CJ is not connected yet. Add CJ_API_KEY in Render Environment.") from error
+        if _is_rate_limit_error(error) or _rate_limit_remaining():
+            raise HTTPException(
+                status_code=429,
+                detail={
+                    "message": "CJ rate limit reached. Catalog requests are paused to protect the connection.",
+                    "retry_after_seconds": _rate_limit_remaining(),
+                    "credentials_exposed": False,
+                },
+            ) from error
         diagnostic = _safe_cj_error(error)
         raise HTTPException(
             status_code=502,

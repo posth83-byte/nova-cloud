@@ -1,4 +1,5 @@
 import unittest
+import cj_dropshipping as cj
 from unittest.mock import patch
 
 from cj_dropshipping import _product_rows, _product_detail_row, _available_variant_origins, _shipping_quote_rows, _TOKEN_STATE, _CATALOG_CACHE, _token, _cj_get, _cj_post, _request, _is_auth_error
@@ -8,6 +9,7 @@ class CJDropshippingCatalogTests(unittest.TestCase):
     def setUp(self):
         _TOKEN_STATE.update({"access_token": "", "refresh_token": "", "expires_at": 0.0})
         _CATALOG_CACHE.clear()
+        cj._CJ_RATE_LIMIT_UNTIL = 0.0
 
     def test_product_mapping_uses_documented_nested_listv2_response(self):
         products = _product_rows({
@@ -138,6 +140,12 @@ class CJDropshippingCatalogTests(unittest.TestCase):
         self.assertEqual(first, second)
         mock_request.assert_called_once()
         mock_token.assert_called_once()
+
+    def test_rate_limit_activates_fail_closed_cooldown(self):
+        cj._activate_rate_limit_cooldown()
+        self.assertGreater(cj._rate_limit_remaining(), 0)
+        with self.assertRaisesRegex(RuntimeError, "rate-limit cooldown active"):
+            cj._ensure_not_rate_limited()
 
     @patch("cj_dropshipping.urllib.request.urlopen", side_effect=TimeoutError("timeout"))
     def test_api_timeout_is_normalized(self, mock_urlopen):
