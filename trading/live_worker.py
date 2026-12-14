@@ -213,6 +213,30 @@ def _below_exchange_minimum(quantity: Decimal, limit_price: Decimal, market: dic
     min_cost = _d(market.get("min_cost_quote") or 0)
     return quantity <= ZERO or quantity < min_qty or quantity * limit_price < min_cost
 
+def _position_is_tradeable(position: dict[str, Any], market: dict[str, Any] | None) -> bool | None:
+    """Return True for sellable holdings, False for dust, and None when uncertain.
+
+    Unknown market metadata fails closed: it must never make an existing
+    position eligible for another buy.
+    """
+    try:
+        if not isinstance(position, dict) or not isinstance(market, dict):
+            return None
+        if "min_order_qty" not in market or "min_cost_quote" not in market:
+            return None
+        quantity = _d(position.get("quantity") or "0")
+        bid = _d(market.get("bid") or "0")
+        min_qty = _d(market.get("min_order_qty"))
+        min_cost = _d(market.get("min_cost_quote"))
+        if quantity < ZERO or bid <= ZERO or min_qty < ZERO or min_cost < ZERO:
+            return None
+        conservative_limit = bid * (Decimal("1") - SELL_IOC_PRICE_BUFFER)
+        if conservative_limit <= ZERO:
+            return None
+        return not _below_exchange_minimum(quantity, conservative_limit, market)
+    except (TypeError, ValueError, ArithmeticError, LiveWorkerError):
+        return None
+
 
 def _position_slot_counts(
     positions: dict[str, Any],
@@ -243,33 +267,13 @@ def _position_slot_counts(
             active += 1
             unknown += 1
             continue
-        market = market_by_symbol.get(key)
-        try:
-            if not isinstance(position, dict) or not isinstance(market, dict):
-                raise LiveWorkerError("Position eller marknadsdata saknas.")
-            quantity = _d(position.get("quantity"))
-            bid = _d(market.get("bid"))
-            if "min_order_qty" not in market or "min_cost_quote" not in market:
-                raise LiveWorkerError("Krakens minsta orderkrav saknas.")
-            min_qty = _d(market.get("min_order_qty"))
-            min_cost = _d(market.get("min_cost_quote"))
-            if (
-                quantity < ZERO or bid <= ZERO or min_qty < ZERO
-                or min_cost < ZERO or (min_qty <= ZERO and min_cost <= ZERO)
-            ):
-                raise LiveWorkerError("Ogiltiga marknadsminimum för positionsräkning.")
-            conservative_sell_limit = bid * (
-                Decimal("1") - _d(SELL_IOC_PRICE_BUFFER)
-            )
-            if conservative_sell_limit <= ZERO:
-                raise LiveWorkerError("Ogiltigt konservativt säljpris för positionsräkning.")
-            if _below_exchange_minimum(quantity, conservative_sell_limit, market):
-                residuals += 1
-            else:
-                active += 1
-        except (TypeError, ValueError, ArithmeticError, LiveWorkerError):
+        tradeability = _position_is_tradeable(position, market_by_symbol.get(key))
+        if tradeability is False:
+            residuals += 1
+        else:
             active += 1
-            unknown += 1
+            if tradeability is None:
+                unknown += 1
     return {
         "active_position_count": active,
         "untradeable_residual_count": residuals,
@@ -563,7 +567,7 @@ def _apply_intent_fill(
                 "quantity": format(new_qty, "f"),
                 "cost_basis_sek": format(total_basis / new_qty, "f"),
                 "base_asset": str(intent.get("base_asset") or old.get("base_asset") or ""),
-                "opened_at": str(old.get("opened_at") or intent.get("updated_at") or datetime.now(timezone.utc).isoformat()),
+                "opened_at": str(intent.get("updated_at") or datetime.now(timezone.utc).isoformat()),
                 **({
                     "basis_estimated": True,
                     "reconciled_from_kraken_balance": bool(
@@ -1235,7 +1239,18 @@ def run_live_tick() -> dict[str, Any]:
         )
         eligible = []
         market_minimums_eur: list[Decimal] = []
-        position_symbols = {str(symbol).upper() for symbol in positions}
+        # Only sellable holdings reserve a live position slot or force
+        # permanent scan priority. Dust stays in the ledger so a later buy
+        # can merge into the same combined position.
+        position_symbols = {
+            str(symbol).upper()
+            for symbol, position in positions.items()
+            if _position_is_tradeable(position, by_symbol.get(str(symbol).upper())) is not False
+        }
+        active_positions = {
+            symbol: position for symbol, position in positions.items()
+            if str(symbol).upper() in position_symbols
+        }
         region_restricted_assets = set(
             str(asset).upper()
             for asset in worker.get("region_restricted_assets", [])
@@ -1301,7 +1316,7 @@ def run_live_tick() -> dict[str, Any]:
         ))
         market_scan_at = dict(worker.get("market_scan_at") or {})
         watch, next_cursor = _select_watchlist(
-            eligible, positions, int(worker.get("watchlist_cursor") or 0),
+            eligible, active_positions, int(worker.get("watchlist_cursor") or 0),
             last_scan_at=market_scan_at,
             limit=MAX_LIVE_WATCHLIST,
             priority_count=LIVE_PRIORITY_MARKETS,
@@ -1358,7 +1373,8 @@ def run_live_tick() -> dict[str, Any]:
                 shadow_spread_value = 0.20
             shadow_spread_by_symbol[symbol] = max(0.0, shadow_spread_value)
             position = positions.get(symbol)
-            if position:
+            active_position = bool(position) and symbol in position_symbols
+            if active_position:
                 current_bid = _d(market.get("bid") or "0")
                 if current_bid > ZERO:
                     previous_peak = _d(position.get("peak_bid_eur") or current_bid)
@@ -1378,7 +1394,7 @@ def run_live_tick() -> dict[str, Any]:
             # Profit is a floor, not an automatic trigger: let positive momentum run.
             # Exit only when a closed-candle bearish crossover or momentum reversal
             # confirms that the move is weakening.
-            take_profit_exit = bool(position) and should_take_profit_exit(
+            take_profit_exit = active_position and should_take_profit_exit(
                 position,
                 bid_eur=float(market.get("bid") or 0),
                 eur_sek=float(rate),
@@ -1391,7 +1407,7 @@ def run_live_tick() -> dict[str, Any]:
                 trend_weakening=bool(cross_down or momentum_exit),
                 trailing_drawdown_pct=profit_trailing_drawdown_pct(candles),
             )
-            risk_exit = bool(position) and should_exit_on_confirmed_risk(
+            risk_exit = active_position and should_exit_on_confirmed_risk(
                 position,
                 bid_eur=float(market.get("bid") or 0),
                 eur_sek=float(rate),
@@ -1400,7 +1416,7 @@ def run_live_tick() -> dict[str, Any]:
                 max_loss_pct=0.10,
                 sell_price_buffer_pct=float(SELL_IOC_PRICE_BUFFER),
             )
-            if position:
+            if active_position:
                 exit_checks.append(_position_exit_diagnostic(
                     position, market,
                     eur_sek=rate,
@@ -1412,7 +1428,7 @@ def run_live_tick() -> dict[str, Any]:
                     risk_exit=risk_exit,
                 ))
             momentum_entry = (
-                not position and _momentum_entry_signal(
+                not active_position and _momentum_entry_signal(
                     candles, after_timestamp=last_processed
                 )
             )
@@ -1420,10 +1436,10 @@ def run_live_tick() -> dict[str, Any]:
                 _momentum_entry_diagnostics(
                     candles, after_timestamp=last_processed
                 )
-                if not position else {}
+                if not active_position else {}
             )
             cost_edge = not position and _live_entry_has_cost_edge(candles)
-            if not position:
+            if not active_position:
                 closes = []
                 for candle in candles:
                     try:
@@ -1465,7 +1481,7 @@ def run_live_tick() -> dict[str, Any]:
                     ),
                 })
             side = (
-                "sell" if position and (take_profit_exit or risk_exit)
+                "sell" if active_position and (take_profit_exit or risk_exit)
                 else "buy" if momentum_entry and cost_edge
                 else None
             )
