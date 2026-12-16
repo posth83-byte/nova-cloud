@@ -242,10 +242,14 @@ def _product_detail_row(data):
     if not isinstance(data, dict):
         raise RuntimeError("CJ product detail returned an invalid data object.")
     inventory_by_vid = {}
+    inventory_checked_vids = set()
     inventory_rows = data.get("variantInventory")
     for item in inventory_rows if isinstance(inventory_rows, list) else []:
         if isinstance(item, dict) and item.get("vid"):
-            inventory_by_vid[str(item["vid"])] = item.get("inventory", [])
+            vid = str(item["vid"])
+            inventory_by_vid[vid] = item.get("inventory", [])
+            if isinstance(item.get("inventory"), list):
+                inventory_checked_vids.add(vid)
 
     variants = []
     variant_rows = data.get("stanProducts")
@@ -253,6 +257,8 @@ def _product_detail_row(data):
         if not isinstance(variant, dict) or not variant.get("id"):
             continue
         vid = str(variant["id"])
+        variant_invs = variant.get("invs")
+        stock_checked = vid in inventory_checked_vids or isinstance(variant_invs, list)
         variants.append({
             "variant_id": vid,
             "sku": str(variant.get("sku") or ""),
@@ -261,8 +267,8 @@ def _product_detail_row(data):
             "price_usd": variant.get("nowPrice") or variant.get("sellprice"),
             "weight_g": variant.get("weight"),
             "image": str(variant.get("img") or ""),
-            "inventory": inventory_by_vid.get(vid, variant.get("invs") or []),
-            "stock_checked": vid in inventory_by_vid or isinstance(variant.get("invs"), list),
+            "inventory": inventory_by_vid.get(vid, variant_invs if isinstance(variant_invs, list) else []),
+            "stock_checked": stock_checked,
         })
     return {
         "supplier": "CJdropshipping",
