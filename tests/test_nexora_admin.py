@@ -35,6 +35,10 @@ class NexoraAdminAuthTests(unittest.TestCase):
         self.assertIn("Produktstudio", html)
         self.assertIn("/api/cj/products", html)
         self.assertIn("/api/nexora/admin/costing/calculate", html)
+        self.assertIn('verified_only:"true"', html)
+        self.assertIn('id="zip" value="69292"', html)
+        self.assertIn("lagerdata saknas", html)
+        self.assertIn("inget verifierat lager", html)
 
 
 if __name__ == "__main__":
