@@ -50,6 +50,21 @@ class CJVerifiedCatalogFilterTests(unittest.TestCase):
         self.assertFalse(result["verified_only"])
         self.assertIsNone(result["verified_warehouse_filter"])
 
+    def test_product_detail_does_not_claim_stock_checked_when_inventory_is_missing(self):
+        product = cj._product_detail_row({
+            "id": "product-1",
+            "stanProducts": [{"id": "variant-1", "sku": "SKU-1"}],
+        })
+        self.assertFalse(product["variants"][0]["stock_checked"])
+        self.assertEqual(product["variants"][0]["inventory"], [])
+
+    def test_product_detail_marks_explicit_empty_inventory_as_checked(self):
+        product = cj._product_detail_row({
+            "id": "product-1",
+            "stanProducts": [{"id": "variant-1", "sku": "SKU-1", "invs": []}],
+        })
+        self.assertTrue(product["variants"][0]["stock_checked"])
+
 
 if __name__ == "__main__":
     unittest.main()
