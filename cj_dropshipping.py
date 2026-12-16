@@ -423,10 +423,14 @@ async def cj_search_products(
     page: int = Query(1, ge=1, le=100),
     size: int = Query(20, ge=1, le=30),
     warehouse_country_code: str = Query("", pattern=r"^([A-Z]{2})?$"),
+    verified_only: bool = Query(True),
 ):
-    """Search the CJ catalog. Read-only; no listing, checkout or supplier order."""
+    """Search the CJ catalog. Defaults to verified warehouse inventory only."""
     try:
         params = {"keyWord": keyword.strip(), "page": page, "size": size, "features": "enable_category"}
+        if verified_only:
+            # CJ listV2: 1 = verified warehouse inventory; 2 = unverified factory stock.
+            params["verifiedWarehouse"] = 1
         if warehouse_country_code:
             params["countryCode"] = warehouse_country_code
         result = _cj_get("/product/listV2", params)
@@ -439,9 +443,11 @@ async def cj_search_products(
             "page": page,
             "page_size": size,
             "warehouse_country_filter": warehouse_country_code or None,
+            "verified_only": verified_only,
+            "verified_warehouse_filter": 1 if verified_only else None,
             "total_records": data.get("totalRecords", 0) if isinstance(data, dict) else 0,
             "products": products,
-            "note": "listV2 returns product IDs, not variant IDs. Variant pricing, stock and Sweden shipping must be checked separately before publication.",
+            "note": "listV2 returns product IDs, not variant IDs. When verified_only is true, CJ filters to verified warehouse inventory; variant-level stock and Sweden shipping must still be checked separately before publication.",
         }
     except RuntimeError as error:
         message = str(error)
