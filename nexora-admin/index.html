@@ -158,8 +158,9 @@ async function automateKnownCandidate(){
   const button=$("autoCandidate");button.disabled=true;
   try{
     status("searchStatus","Hämtar CJ-produkt, väljer enda varianten med verifierat positivt lager och räknar frakt…");
+    $("zip").value="69292";
     await loadProduct({supplier_product_id:"DAD7E482-1AE7-4608-A083-00713BF492E8",name:"Household kitchen knife sharpener"});
-    if(!productData)throw new Error("CJ returnerade inga produktuppgifter.");
+    if(!productData||String(productData.product_id).toUpperCase()!=="DAD7E482-1AE7-4608-A083-00713BF492E8")throw new Error("CJ kunde inte bekräfta exakt rätt produkt-ID. Ingen fraktkontroll startades.");
     const eligible=productData.variants.filter(v=>v.stock_checked===true&&(Array.isArray(v.inventory)?v.inventory:[]).some(row=>Number(row.verifiedWarehouse)===1&&Number(row.totalInventory??row.totalInventoryNum??0)>0));
     if(eligible.length!==1)throw new Error("Förväntade exakt en variant med verifierat positivt lager, men hittade "+eligible.length+". Ingen fraktkontroll startades.");
     const variant=eligible[0];$("variant").value=variant.variant_id;fillOrigins();
