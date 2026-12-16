@@ -83,11 +83,11 @@
     <div class="drawer-footer"><div class="subtotal"><span>Delsumma</span><strong id="cartSubtotal">0 kr</strong></div><p>Frakt och eventuella avgifter visas när en riktig kassa har kopplats in.</p><button class="button button-dark full-width" id="checkoutOpen" type="button">Fortsätt till kassan</button><small>Testläge – ingen betalning genomförs.</small></div>
   </aside>
 
-  <div class="modal-backdrop" id="checkoutBackdrop">
+  <div class="checkout-backdrop" id="checkoutBackdrop">
     <section class="checkout-modal" role="dialog" aria-modal="true" aria-labelledby="checkoutTitle">
-      <button class="icon-button modal-close" id="checkoutClose" aria-label="Stäng kassan">×</button>
+      <button class="icon-button checkout-close" id="checkoutClose" aria-label="Stäng kassan">×</button>
       <p class="eyebrow">NEXORA CHECKOUT</p><h2 id="checkoutTitle">Testa kassaflödet</h2>
-      <div class="test-warning">Det här är en demonstration. Inga riktiga beställningar eller betalningar skapas.</div>
+      <div class="checkout-warning">Det här är en demonstration. Inga riktiga beställningar eller betalningar skapas.</div>
       <form id="checkoutForm" class="checkout-form">
         <label>Fullständigt namn<input name="name" autocomplete="name" required></label>
         <label>E-postadress<input name="email" type="email" autocomplete="email" required></label>
