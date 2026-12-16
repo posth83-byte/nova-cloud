@@ -45,6 +45,10 @@ class NexoraAdminAuthTests(unittest.TestCase):
         self.assertIn("latestShippingOptions", html)
         self.assertIn("total_postage_fee_usd", html)
         self.assertIn("Frakten är fortfarande preliminär", html)
+        self.assertIn('id="autoCandidate"', html)
+        self.assertIn("DAD7E482-1AE7-4608-A083-00713BF492E8", html)
+        self.assertIn("api.frankfurter.app/latest?from=USD&to=SEK", html)
+        self.assertIn("Automatisk preliminär kontroll klar", html)
 
 
 if __name__ == "__main__":

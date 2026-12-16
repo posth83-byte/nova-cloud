@@ -95,7 +95,7 @@ button.secondary:hover{border-color:var(--accent);color:#ffd2a0}
 <div class="field"><label for="keyword">Sökord</label><input id="keyword" value="home decor" placeholder="Exempel: kitchen, pet, garden"></div>
 <div class="field"><label for="warehouse">Lagerland (valfritt)</label><select id="warehouse"><option value="">Alla ursprung</option><option value="CN">Kina</option><option value="US">USA</option><option value="DE">Tyskland</option><option value="PL">Polen</option><option value="FR">Frankrike</option><option value="ES">Spanien</option><option value="IT">Italien</option><option value="CZ">Tjeckien</option></select></div>
 </div>
-<div class="actions"><button id="search">Sök i CJ:s katalog</button></div>
+<div class="actions"><button id="search">Sök i CJ:s katalog</button><button id="autoCandidate" class="secondary" type="button">Kontrollera min CJ-produkt automatiskt</button></div>
 <div id="searchStatus" class="status"></div><div id="results" class="results"></div>
 </section>
 <section class="card" id="detailCard" hidden>
@@ -154,6 +154,43 @@ const checkedVariants=productData.variants.filter(v=>v.stock_checked===true).len
 const verifiedVariants=productData.variants.filter(v=>(Array.isArray(v.inventory)?v.inventory:[]).some(row=>Number(row.verifiedWarehouse)===1&&Number(row.totalInventory??row.totalInventoryNum??0)>0)).length;
 $("productDetail").textContent=productData.name+" · "+productData.variant_count+" varianter · "+checkedVariants+" med kontrollerade lageruppgifter · "+verifiedVariants+" med verifierat positivt lager · produkt-ID "+productData.product_id;
 const vs=$("variant");vs.replaceChildren();productData.variants.forEach(v=>{const o=document.createElement("option");o.value=v.variant_id;const stockRows=Array.isArray(v.inventory)?v.inventory:[];const verifiedQty=stockRows.filter(row=>Number(row.verifiedWarehouse)===1).reduce((sum,row)=>sum+Number(row.totalInventory??row.totalInventoryNum??0),0);const stockLabel=v.stock_checked!==true?"lagerdata saknas":verifiedQty>0?"verifierat lager "+verifiedQty:"inget verifierat lager";o.textContent=(v.name||v.attributes||v.sku||v.variant_id)+" · "+(v.price_usd??"pris saknas")+" USD · "+stockLabel;o.dataset.stock=JSON.stringify(stockRows);vs.append(o)});vs.onchange=fillOrigins;fillOrigins();$("quoteResult").textContent="";status("searchStatus","Produktuppgifter hämtade. Kontrollera variantens verifierade lager innan fraktestimat.","good");$("detailCard").scrollIntoView({behavior:"smooth",block:"start"})}catch(e){status("searchStatus","Kunde inte läsa produkten: "+e.message,"error");await checkCJStatus()}}
+async function automateKnownCandidate(){
+  const button=$("autoCandidate");button.disabled=true;
+  try{
+    status("searchStatus","Hämtar CJ-produkt, väljer enda varianten med verifierat positivt lager och räknar frakt…");
+    $("zip").value="69292";
+    await loadProduct({supplier_product_id:"DAD7E482-1AE7-4608-A083-00713BF492E8",name:"Household kitchen knife sharpener"});
+    if(!productData||String(productData.product_id).toUpperCase()!=="DAD7E482-1AE7-4608-A083-00713BF492E8")throw new Error("CJ kunde inte bekräfta exakt rätt produkt-ID. Ingen fraktkontroll startades.");
+    const eligible=productData.variants.filter(v=>v.stock_checked===true&&(Array.isArray(v.inventory)?v.inventory:[]).some(row=>Number(row.verifiedWarehouse)===1&&Number(row.totalInventory??row.totalInventoryNum??0)>0));
+    if(eligible.length!==1)throw new Error("Förväntade exakt en variant med verifierat positivt lager, men hittade "+eligible.length+". Ingen fraktkontroll startades.");
+    const variant=eligible[0];$("variant").value=variant.variant_id;fillOrigins();
+    if(!$("origin").value)throw new Error("Varianten saknar verifierat lagerland.");
+    const origin=$("origin").value;const quantity="1";$("quantity").value=quantity;
+    const params=new URLSearchParams({variant_id:variant.variant_id,from_country_code:origin,quantity,zip_code:$("zip").value});
+    const quote=await api("/api/cj/shipping-quote?"+params);
+    const options=(quote.shipping_options||[]).filter(x=>Number.isFinite(Number(x.total_postage_fee_usd))&&Number(x.total_postage_fee_usd)>=0);
+    if(!options.length)throw new Error("CJ returnerade inga användbara preliminära fraktalternativ.");
+    options.sort((a,b)=>Number(a.total_postage_fee_usd)-Number(b.total_postage_fee_usd));
+    latestShippingOptions=options;
+    latestShippingContext={variant_id:variant.variant_id,origin,quantity,zip_code:$("zip").value};
+    const select=$("shippingOption");select.replaceChildren();
+    options.forEach((x,i)=>{const o=document.createElement("option");o.value=String(i);o.textContent=[x.shipping_method,x.delivery_estimate,x.total_postage_fee_usd+" USD totalt"].join(" · ");select.append(o)});
+    const fxResponse=await fetch("https://api.frankfurter.app/latest?from=USD&to=SEK");
+    if(!fxResponse.ok)throw new Error("Kunde inte hämta aktuell USD/SEK-kurs automatiskt.");
+    const fx=await fxResponse.json();const rate=Number(fx.rates?.SEK);
+    if(!Number.isFinite(rate)||rate<=0)throw new Error("Valutakällan returnerade ingen giltig USD/SEK-kurs.");
+    $("usdSekRate").value=rate.toFixed(4);
+    const productUsd=Number(variant.price_usd),shippingUsd=Number(options[0].total_postage_fee_usd);
+    if(!Number.isFinite(productUsd)||productUsd<0)throw new Error("CJ saknar ett giltigt variantpris.");
+    $("productCost").value=(productUsd*rate).toFixed(2);
+    $("shipping").value=(shippingUsd*rate).toFixed(2);
+    status("quoteResult","Automatisk preliminär kontroll klar\nVariant: "+(variant.name||variant.sku||variant.variant_id)+"\nVerifierat lager: "+(variant.inventory||[]).filter(x=>Number(x.verifiedWarehouse)===1).reduce((s,x)=>s+Number(x.totalInventory??x.totalInventoryNum??0),0)+"\nValt fraktalternativ: "+options[0].shipping_method+" · "+options[0].total_postage_fee_usd+" USD\nUSD/SEK: "+rate.toFixed(4)+" (Frankfurter, "+(fx.date||"senaste tillgängliga")+")","good");
+    status("costResult","CJ-kostnader har förts över preliminärt till kalkylen. Produkt: "+$("productCost").value+" SEK · frakt: "+$("shipping").value+" SEK. Slutlig frakt, moms och importavgifter är inte bekräftade.","good");
+    $("detailCard").hidden=false;$("detailCard").scrollIntoView({behavior:"smooth",block:"start"});
+  }catch(e){status("searchStatus","Automatisk CJ-kontroll stoppades: "+e.message,"error")}
+  finally{button.disabled=false}
+}
+$("autoCandidate").onclick=automateKnownCandidate;
 function fillOrigins(){const o=$("origin");o.replaceChildren();const v=productData?.variants.find(x=>x.variant_id===$("variant").value);const rows=v?.stock_checked===true&&Array.isArray(v.inventory)?v.inventory:[];const verified=rows.filter(x=>Number(x.verifiedWarehouse)===1&&Number(x.totalInventory??x.totalInventoryNum??0)>0);verified.forEach(x=>{const opt=document.createElement("option");opt.value=String(x.countryCode||"").toUpperCase();opt.textContent=opt.value+" · verifierat lager "+(x.totalInventory??x.totalInventoryNum);opt.dataset.stock=String(x.totalInventory??x.totalInventoryNum);o.append(opt)});if(!o.options.length){const opt=document.createElement("option");opt.value="";opt.textContent="Inget verifierat lager";o.append(opt)}}
 let latestShippingOptions=[], latestShippingContext=null;
 $("quote").onclick=async()=>{if(!$("variant").value||!$("origin").value){status("quoteResult","Ingen variant med verifierat positivt lager kunde väljas.","error");return}try{const p=new URLSearchParams({variant_id:$("variant").value,from_country_code:$("origin").value,quantity:$("quantity").value||"1",zip_code:$("zip").value});const d=await api("/api/cj/shipping-quote?"+p);latestShippingOptions=Array.isArray(d.shipping_options)?d.shipping_options:[];latestShippingContext={variant_id:$("variant").value,origin:$("origin").value,quantity:$("quantity").value||"1",zip_code:$("zip").value};const select=$("shippingOption");select.replaceChildren();latestShippingOptions.forEach((x,i)=>{const option=document.createElement("option");option.value=String(i);option.textContent=[x.shipping_method,x.delivery_estimate,x.total_postage_fee_usd+" USD totalt"].join(" · ");select.append(option)});if(!latestShippingOptions.length){const option=document.createElement("option");option.value="";option.textContent="Inga fraktalternativ";select.append(option)}const lines=latestShippingOptions.map(x=>[x.shipping_method,x.delivery_estimate,x.total_postage_fee_usd+" USD totalt"].join(" · "));status("quoteResult","PRELIMINÄRT ESTIMAT – inte slutlig frakt\n"+(lines.join("\n")||"CJ returnerade inga fraktalternativ")+"\n\n"+d.note,"good")}catch(e){latestShippingOptions=[];latestShippingContext=null;$("shippingOption").replaceChildren();status("quoteResult","Fraktkontrollen misslyckades: "+e.message,"error");await checkCJStatus()}};
