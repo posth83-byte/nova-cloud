@@ -39,6 +39,9 @@ class NexoraAdminAuthTests(unittest.TestCase):
         self.assertIn('id="zip" value="69292"', html)
         self.assertIn("lagerdata saknas", html)
         self.assertIn("inget verifierat lager", html)
+        self.assertIn('class="checkout-backdrop" id="checkoutBackdrop"', html)
+        self.assertIn('class="icon-button checkout-close" id="checkoutClose"', html)
+        self.assertIn('class="checkout-warning"', html)
 
 
 if __name__ == "__main__":
