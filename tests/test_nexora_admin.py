@@ -39,6 +39,12 @@ class NexoraAdminAuthTests(unittest.TestCase):
         self.assertIn('id="zip" value="69292"', html)
         self.assertIn("lagerdata saknas", html)
         self.assertIn("inget verifierat lager", html)
+        self.assertIn('id="usdSekRate"', html)
+        self.assertIn('id="shippingOption"', html)
+        self.assertIn('id="applyQuote"', html)
+        self.assertIn("latestShippingOptions", html)
+        self.assertIn("total_postage_fee_usd", html)
+        self.assertIn("Frakten är fortfarande preliminär", html)
 
 
 if __name__ == "__main__":
