@@ -1,0 +1,30 @@
+name: CJ verified catalog filter tests
+
+on:
+  pull_request:
+    paths:
+      - "cj_dropshipping.py"
+      - "tests/test_cj_verified_catalog_filter.py"
+      - ".github/workflows/cj-verified-filter.yml"
+  push:
+    branches:
+      - main
+    paths:
+      - "cj_dropshipping.py"
+      - "tests/test_cj_verified_catalog_filter.py"
+      - ".github/workflows/cj-verified-filter.yml"
+
+jobs:
+  cj-verified-filter:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install test dependency
+        run: python -m pip install --upgrade pip fastapi
+      - name: Test CJ verified warehouse filter
+        run: python -m unittest discover -s tests -p "test_cj_verified_catalog_filter.py" -v
