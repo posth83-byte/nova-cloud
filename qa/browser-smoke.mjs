@@ -302,7 +302,7 @@ try {
             })));
             for (const image of imageResults) if (!image.ok) localFailures.push("Product image failed to load: " + image.src);
             await page.locator('[data-category="belysning"]').click();
-            if (await page.locator("#productGrid .product-card").count() !== 1) localFailures.push("Category filter did not return the expected product.");
+            if (await page.locator("#productGrid .product-card").count() !== 2) localFailures.push("Category filter did not return the two expected lighting products.");
             await page.locator('[data-category="alla"]').click();
             await page.locator("#searchInput").fill("ullpläd");
             if (await page.locator("#productGrid .product-card").count() !== 1) localFailures.push("Product search did not return the expected result.");
