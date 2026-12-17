@@ -3,9 +3,13 @@
   const $ = (selector, root=document) => root.querySelector(selector);
   const $$ = (selector, root=document) => Array.from(root.querySelectorAll(selector));
   const money = value => new Intl.NumberFormat("sv-SE").format(value) + " kr";
-  const escapeHtml = value => String(value ?? "").replace(/[&<>"']/g, char => ({
-    "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;',"'":"&#39;"
-  })[char]);
+  const escapeHtml = value => String(value ?? "").replace(/[&<>"']/g, char => {
+    if (char === "&") return "&amp;";
+    if (char === "<") return "&lt;";
+    if (char === ">") return "&gt;";
+    if (char === '"') return "&quot;";
+    return "&#39;";
+  });
   const safeImage = value => {
     try { const url = new URL(value, window.location.origin); return url.protocol === "https:" ? url.href : ""; }
     catch (_) { return ""; }
