@@ -49,6 +49,21 @@ try {
       { name: "mobile", width: 390, height: 844 }
     ]) {
       const page = await browser.newPage({ viewport: { width: viewport.width, height: viewport.height }, serviceWorkers: "block" });
+      if (route.includes("/projects/nexora-store/")) {
+        // Use isolated, clearly synthetic QA fixtures. The live storefront itself
+        // reads only approved active products from the database API.
+        await page.route("**/api/nexora/products", route => route.fulfill({
+          status: 200, contentType: "application/json",
+          body: JSON.stringify({ products: [
+            { id: "lamp", name: "Nordic bordslampa", description: "Testprodukt för belysning.", category: "Belysning", price_sek: 899, active: true },
+            { id: "wool-throw", name: "Mjuk ullpläd", description: "Testprodukt i ull.", category: "Textil", price_sek: 699, active: true },
+            { id: "dinner-set", name: "Keramisk servis", description: "Testprodukt för dukning.", category: "Dukning", price_sek: 499, active: true },
+            { id: "vase", name: "Skulptural vas", description: "Testprodukt för inredning.", category: "Inredning", price_sek: 299, active: true },
+            { id: "wall-light", name: "Vägglampa", description: "Testprodukt för belysning.", category: "Belysning", price_sek: 549, active: true },
+            { id: "linen", name: "Linneservetter", description: "Testprodukt för dukning.", category: "Dukning", price_sek: 149, active: true }
+          ], count: 6, source: "browser-qa-fixture" })
+        }));
+      }
       await page.route("**/api/status", route => route.fulfill({
         status: 200, contentType: "application/json",
         body: JSON.stringify({ version: "browser-qa", gemini_configured: false, youtube_api_configured: false,
