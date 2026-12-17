@@ -28,7 +28,7 @@ class NexoraStorefrontCheckoutTests(unittest.TestCase):
         html = (ROOT / "index.html").read_text(encoding="utf-8")
         js = (ROOT / "app.js").read_text(encoding="utf-8")
 
-        self.assertIn("Förhandsvisning – ännu inte öppen för beställningar", html)
+        self.assertIn("Förhandsvisning – gästköp planeras, medlemskap är frivilligt", html)
         self.assertIn("Inga riktiga beställningar eller betalningar skapas", html)
         self.assertIn("NX-TEST-", js)
 
