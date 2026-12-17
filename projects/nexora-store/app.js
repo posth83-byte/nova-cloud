@@ -32,7 +32,23 @@
     const selected=images[Math.min(activeGalleryIndex,images.length-1)];
     $("#detailImage").src=selected.src; $("#detailImage").alt=selected.alt || activeDetailProduct.alt;
     $("#detailImageCaption").textContent=images.length>1 ? "PRODUKTBILD · "+(activeGalleryIndex+1)+" / "+images.length : "PRODUKTBILD · FÖRHANDSVISNING";
-    $("#detailGalleryThumbs").innerHTML=images.length>1 ? images.map((image,index)=>'<button class="detail-thumb'+(index===activeGalleryIndex?" active":"")+'" type="button" data-gallery-index="'+index+'" aria-label="Visa produktbild '+(index+1)+'" aria-pressed="'+(index===activeGalleryIndex)+'"><img src="'+image.src+'" alt=""></button>').join("") : "";
+    const thumbs=$("#detailGalleryThumbs");
+    thumbs.replaceChildren();
+    if(images.length>1){
+      images.forEach((image,index)=>{
+        const button=document.createElement("button");
+        button.className="detail-thumb"+(index===activeGalleryIndex?" active":"");
+        button.type="button";
+        button.dataset.galleryIndex=String(index);
+        button.setAttribute("aria-label","Visa produktbild "+(index+1));
+        button.setAttribute("aria-pressed",String(index===activeGalleryIndex));
+        const thumbnail=document.createElement("img");
+        thumbnail.src=image.src;
+        thumbnail.alt="";
+        button.append(thumbnail);
+        thumbs.append(button);
+      });
+    }
   }
   function openProductDetail(id){
     const p=products.find(item=>item.id===id); if(!p)return;
