@@ -42,6 +42,19 @@ class NexoraStorefrontCheckoutTests(unittest.TestCase):
         self.assertNotIn("Nordic bordslampa", js)
         self.assertNotIn("Mjuk ullpläd", js)
 
+    def test_guest_checkout_is_default_and_membership_is_optional(self):
+        html = (ROOT / "index.html").read_text(encoding="utf-8")
+        js = (ROOT / "app.js").read_text(encoding="utf-8")
+
+        self.assertIn("Handla utan konto", html)
+        self.assertIn("Du behöver inget konto för att beställa", html)
+        self.assertIn("Medlemskap är helt frivilligt", html)
+        self.assertIn("Medlemsförmåner planeras – inte aktiverade ännu", html)
+        self.assertNotIn('type="password"', html)
+        self.assertNotIn("password", js.lower())
+        self.assertIn('name="email"', html)
+        self.assertIn('name="address"', html)
+
     def test_product_content_is_escaped_before_rendering(self):
         js = (ROOT / "app.js").read_text(encoding="utf-8")
 
