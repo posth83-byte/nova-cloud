@@ -26,7 +26,7 @@ try {
       );
 
       const sourceImage = await page.locator('[data-open-product="lamp"] .product-image').getAttribute("src");
-      await page.locator('[data-open-product="lamp"]').click();
+      await page.locator('[data-open-product="lamp"]').first().click();
       await page.locator("#productModalBackdrop.open").waitFor({ state: "visible", timeout: 3000 });
 
       if ((await page.locator("#detailName").innerText()) !== "Nordic bordslampa") {
@@ -53,7 +53,7 @@ try {
       }
 
       await page.locator("#cartClose").click();
-      await page.locator('[data-open-product="lamp"]').click();
+      await page.locator('[data-open-product="lamp"]').first().click();
       await page.keyboard.press("Escape");
       if (await page.locator("#productModalBackdrop").evaluate(el => el.classList.contains("open"))) {
         throw new Error("Escape did not close the product detail view.");
