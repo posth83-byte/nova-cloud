@@ -101,6 +101,39 @@ class CJDropshippingCatalogTests(unittest.TestCase):
         self.assertFalse(product["shipping_checked"])
         self.assertIsNone(product["retail_price"])
 
+    def test_product_detail_maps_documented_product_gallery_images(self):
+        product = _product_detail_row({
+            "id": "pid-gallery",
+            "nameen": "Desk lamp",
+            "bigimg": "https://cdn.example.com/main.jpg",
+            "newImgList": [
+                "https://cdn.example.com/main.jpg",
+                "https://cdn.example.com/detail-1.jpg",
+                "https://cdn.example.com/detail-2.jpg",
+                "javascript:alert(1)",
+            ],
+            "filmImages": ["https://cdn.example.com/real-shot.jpg"],
+            "stanProducts": [
+                {
+                    "id": "vid-1",
+                    "sku": "LAMP-BLK",
+                    "img": "https://cdn.example.com/variant-black.jpg",
+                }
+            ],
+        })
+        self.assertEqual(
+            [image["src"] for image in product["gallery"]],
+            [
+                "https://cdn.example.com/main.jpg",
+                "https://cdn.example.com/detail-1.jpg",
+                "https://cdn.example.com/detail-2.jpg",
+                "https://cdn.example.com/real-shot.jpg",
+            ],
+        )
+        self.assertTrue(all(image["alt"] == "Desk lamp" for image in product["gallery"]))
+        self.assertEqual(product["variants"][0]["image"], "https://cdn.example.com/variant-black.jpg")
+        self.assertEqual(product["image"], "https://cdn.example.com/main.jpg")
+
     def test_http_401_is_recognized_as_expired_access_token(self):
         self.assertTrue(_is_auth_error(RuntimeError("CJ API HTTP 401: Unauthorized")))
         self.assertTrue(_is_auth_error(RuntimeError("CJ API error 1600001: token expired")))
