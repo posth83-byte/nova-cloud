@@ -32,6 +32,23 @@ class NexoraStorefrontCheckoutTests(unittest.TestCase):
         self.assertIn("Inga riktiga beställningar eller betalningar skapas", html)
         self.assertIn("NX-TEST-", js)
 
+    def test_catalog_uses_database_api_not_hardcoded_demo_products(self):
+        js = (ROOT / "app.js").read_text(encoding="utf-8")
+
+        self.assertIn('fetch("/api/nexora/products"', js)
+        self.assertIn("data.products.map(normalizeProduct)", js)
+        self.assertIn("Inga produkter är ännu godkända för publicering", js)
+        self.assertIn("Produktkatalogen kunde inte hämtas just nu", js)
+        self.assertNotIn("Nordic bordslampa", js)
+        self.assertNotIn("Mjuk ullpläd", js)
+
+    def test_product_content_is_escaped_before_rendering(self):
+        js = (ROOT / "app.js").read_text(encoding="utf-8")
+
+        self.assertIn("const escapeHtml =", js)
+        self.assertIn("const safeImage =", js)
+        self.assertIn('url.protocol === "https:"', js)
+
 
 if __name__ == "__main__":
     unittest.main()
