@@ -22,7 +22,7 @@ class NexoraStorefrontCheckoutTests(unittest.TestCase):
 
         self.assertIn('$("#checkoutBackdrop").classList.add("open")', js)
         self.assertIn('$("#checkoutBackdrop").classList.remove("open")', js)
-        self.assertIn('$("#checkoutClose").addEventListener("click",closeCheckout)', js)
+        self.assertIn('$("#checkoutClose").addEventListener("click", closeCheckout)', js)
 
     def test_storefront_keeps_checkout_explicitly_in_demo_mode(self):
         html = (ROOT / "index.html").read_text(encoding="utf-8")
