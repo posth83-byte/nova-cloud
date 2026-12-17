@@ -56,7 +56,6 @@
   function closeCheckout(){ $("#checkoutBackdrop").classList.remove("open");document.body.style.overflow="";}
   let toastTimer;
   function showToast(message){const toast=$("#toast");toast.textContent=message;toast.classList.add("show");clearTimeout(toastTimer);toastTimer=setTimeout(()=>toast.classList.remove("show"),2200);}
-  $("#productGrid").addEventListener("click",event=>{const button=event.target.closest("[data-add]");if(button)addToCart(button.dataset.add);});
   $("#filterRow").addEventListener("click",event=>{const button=event.target.closest("[data-category]");if(!button)return;category=button.dataset.category;$$(".filter-chip").forEach(chip=>chip.classList.toggle("active",chip===button));renderProducts();});
   $("#searchInput").addEventListener("input",event=>{search=event.target.value.trim().toLocaleLowerCase("sv");renderProducts();});
   $("#cartOpen").addEventListener("click",openCart);$("#cartClose").addEventListener("click",closeCart);$("#drawerBackdrop").addEventListener("click",closeCart);
