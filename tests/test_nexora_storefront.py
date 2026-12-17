@@ -33,5 +33,19 @@ class NexoraStorefrontCheckoutTests(unittest.TestCase):
         self.assertIn("NX-TEST-", js)
 
 
+    def test_product_detail_gallery_uses_safe_dom_and_preview_fallback(self):
+        html = (ROOT / "index.html").read_text(encoding="utf-8")
+        js = (ROOT / "app.js").read_text(encoding="utf-8")
+
+        self.assertIn('id="detailImageCaption"', html)
+        self.assertIn('id="detailGalleryThumbs"', html)
+        self.assertIn("function renderDetailGallery()", js)
+        self.assertIn('thumbs.replaceChildren()', js)
+        self.assertIn('document.createElement("button")', js)
+        self.assertIn("thumbnail.src=image.src", js)
+        self.assertIn("FÖRHANDSVISNING", js)
+        self.assertNotIn('$("#detailGalleryThumbs").innerHTML', js)
+
+
 if __name__ == "__main__":
     unittest.main()
