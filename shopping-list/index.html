@@ -250,8 +250,28 @@ async function shareList(){
    try{await ensurePushSubscription()}catch(error){toast("Listan delades, men notiser kunde inte kopplas: "+error.message)}
   }
   const url=location.origin+location.pathname+"#list="+encodeURIComponent(listToken);
-  if(navigator.share)await navigator.share({title:"Vår inköpslista",text:"Öppna vår gemensamma inköpslista",url});
-  else{await navigator.clipboard.writeText(url);toast("Delningslänken kopierad!")}
+  if(navigator.share){
+   try{
+    await navigator.share({title:"Vår inköpslista",text:"Öppna vår gemensamma inköpslista",url});
+   }catch(shareError){
+    if(shareError.name==="AbortError")return;
+    // iOS may lose the share-sheet user activation while the first shared list is created.
+    // Fall back to copying the URL, then expose it in a selectable prompt if clipboard is blocked.
+    try{
+     await navigator.clipboard.writeText(url);
+     toast("Delningslänken kopierad – skicka den till den andra telefonen!");
+    }catch{
+     prompt("Kopiera den här länken och skicka den till den andra telefonen:",url);
+    }
+   }
+  }else{
+   try{
+    await navigator.clipboard.writeText(url);
+    toast("Delningslänken kopierad!");
+   }catch{
+    prompt("Kopiera den här länken och skicka den till den andra telefonen:",url);
+   }
+  }
  }catch(error){if(error.name!=="AbortError")toast(error.message||"Kunde inte dela listan")}
 }
 $("share").onclick=shareList;
