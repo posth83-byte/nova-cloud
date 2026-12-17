@@ -292,6 +292,10 @@ try {
           }
           if (route.includes("/projects/nexora-store/")) {
             await page.waitForFunction(() => document.querySelectorAll("#productGrid .product-card").length === 6, null, { timeout: 7000 });
+            const nexoraCopy = await page.locator("body").innerText();
+            if (!nexoraCopy.includes("Handla utan konto")) localFailures.push("Guest shopping information is missing.");
+            if (!nexoraCopy.includes("Medlemskap är helt frivilligt")) localFailures.push("Membership is not clearly optional.");
+            if (await page.locator('#checkoutForm input[type="password"]').count() !== 0) localFailures.push("Guest checkout unexpectedly asks for a password.");
             const imageResults = await page.locator("#productGrid .product-image").evaluateAll(images => Promise.all(images.map(img => {
               img.loading = "eager";
               return img.decode().then(() => ({ src: img.currentSrc || img.src, ok: img.naturalWidth > 0 })).catch(() => ({ src: img.src, ok: false }));
