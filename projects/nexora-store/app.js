@@ -11,7 +11,8 @@
     return "&#39;";
   });
   const safeImage = value => {
-    try { const url = new URL(value, window.location.origin); return url.protocol === "https:" ? url.href : ""; }
+    if (typeof value !== "string" || !value.trim()) return "";
+    try { const url = new URL(value); return url.protocol === "https:" ? url.href : ""; }
     catch (_) { return ""; }
   };
   let products = [];
