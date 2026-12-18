@@ -57,6 +57,19 @@
       </div>
       <div class="product-grid" id="productGrid" aria-live="polite"></div>
       <p class="image-note">Produktbilderna är inspirationsbilder. Exakta produkter, leverantörer, lagerstatus och priser ska verifieras innan butiken öppnas för köp.</p>
+      <section class="shopping-options" aria-label="Handla som gäst eller bli medlem">
+        <div class="shopping-option guest-option">
+          <p class="eyebrow">ENKELT ATT HANDLA</p>
+          <h3>Handla utan konto</h3>
+          <p>Du ska kunna beställa direkt som gäst. Inget medlemskap eller lösenord behövs för att handla.</p>
+        </div>
+        <div class="shopping-option member-option">
+          <p class="eyebrow">FRIVILLIGT MEDLEMSKAP</p>
+          <h3>Lite extra som medlem</h3>
+          <p>När medlemskapet öppnar kan du välja att skapa ett konto för särskilda medlemspriser, personliga erbjudanden och kampanjer. Vanliga kunder får alltid handla till ordinarie pris.</p>
+          <span class="membership-status">Medlemsförmåner planeras – inte aktiverade ännu</span>
+        </div>
+      </section>
     </section>
 
     <section class="editorial section-wrap" id="om-nexora">
@@ -73,7 +86,7 @@
 
   <footer id="kundservice">
     <div class="footer-main"><div><a class="wordmark footer-logo" href="#">NEXORA<span>.</span></a><p>Discover More. Live Better.</p></div><div><h3>Information</h3><a href="#om-nexora">Om NEXORA</a><a href="mailto:hej@nexora.example">Kontakta oss</a></div><div><h3>Kundservice</h3><a href="#kundservice">Leverans & retur</a><a href="#kundservice">Köpvillkor</a><a href="#kundservice">Integritet</a></div></div>
-    <div class="footer-bottom"><span>© <span id="currentYear"></span> NEXORA</span><span>Förhandsvisning – ännu inte öppen för beställningar</span></div>
+    <div class="footer-bottom"><span>© <span id="currentYear"></span> NEXORA</span><span>Förhandsvisning – gästköp planeras, medlemskap är frivilligt</span></div>
   </footer>
 
   <div class="drawer-backdrop" id="drawerBackdrop"></div>
@@ -86,7 +99,8 @@
   <div class="modal-backdrop" id="checkoutBackdrop">
     <section class="checkout-modal" role="dialog" aria-modal="true" aria-labelledby="checkoutTitle">
       <button class="icon-button modal-close" id="checkoutClose" aria-label="Stäng kassan">×</button>
-      <p class="eyebrow">NEXORA CHECKOUT</p><h2 id="checkoutTitle">Testa kassaflödet</h2>
+      <p class="eyebrow">NEXORA CHECKOUT</p><h2 id="checkoutTitle">Handla som gäst</h2>
+      <p class="checkout-intro">Du behöver inget konto för att beställa. Medlemskap är helt frivilligt och påverkar inte ditt köp.</p>
       <div class="test-warning">Det här är en demonstration. Inga riktiga beställningar eller betalningar skapas.</div>
       <form id="checkoutForm" class="checkout-form">
         <label>Fullständigt namn<input name="name" autocomplete="name" required></label>

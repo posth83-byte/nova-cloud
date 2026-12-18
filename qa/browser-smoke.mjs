@@ -49,6 +49,21 @@ try {
       { name: "mobile", width: 390, height: 844 }
     ]) {
       const page = await browser.newPage({ viewport: { width: viewport.width, height: viewport.height }, serviceWorkers: "block" });
+      if (route.includes("/projects/nexora-store/")) {
+        // Use isolated, clearly synthetic QA fixtures. The live storefront itself
+        // reads only approved active products from the database API.
+        await page.route("**/api/nexora/products", route => route.fulfill({
+          status: 200, contentType: "application/json",
+          body: JSON.stringify({ products: [
+            { id: "lamp", name: "Nordic bordslampa", description: "Testprodukt för belysning.", category: "Belysning", price_sek: 899, active: true },
+            { id: "wool-throw", name: "Mjuk ullpläd", description: "Testprodukt i ull.", category: "Textil", price_sek: 699, active: true },
+            { id: "dinner-set", name: "Keramisk servis", description: "Testprodukt för dukning.", category: "Dukning", price_sek: 499, active: true },
+            { id: "vase", name: "Skulptural vas", description: "Testprodukt för inredning.", category: "Inredning", price_sek: 299, active: true },
+            { id: "wall-light", name: "Vägglampa", description: "Testprodukt för belysning.", category: "Belysning", price_sek: 549, active: true },
+            { id: "linen", name: "Linneservetter", description: "Testprodukt för dukning.", category: "Dukning", price_sek: 149, active: true }
+          ], count: 6, source: "browser-qa-fixture" })
+        }));
+      }
       await page.route("**/api/status", route => route.fulfill({
         status: 200, contentType: "application/json",
         body: JSON.stringify({ version: "browser-qa", gemini_configured: false, youtube_api_configured: false,
@@ -277,13 +292,17 @@ try {
           }
           if (route.includes("/projects/nexora-store/")) {
             await page.waitForFunction(() => document.querySelectorAll("#productGrid .product-card").length === 6, null, { timeout: 7000 });
+            const nexoraCopy = await page.locator("body").innerText();
+            if (!nexoraCopy.includes("Handla utan konto")) localFailures.push("Guest shopping information is missing.");
+            if (!nexoraCopy.includes("Medlemskap är helt frivilligt")) localFailures.push("Membership is not clearly optional.");
+            if (await page.locator('#checkoutForm input[type="password"]').count() !== 0) localFailures.push("Guest checkout unexpectedly asks for a password.");
             const imageResults = await page.locator("#productGrid .product-image").evaluateAll(images => Promise.all(images.map(img => {
               img.loading = "eager";
               return img.decode().then(() => ({ src: img.currentSrc || img.src, ok: img.naturalWidth > 0 })).catch(() => ({ src: img.src, ok: false }));
             })));
             for (const image of imageResults) if (!image.ok) localFailures.push("Product image failed to load: " + image.src);
             await page.locator('[data-category="belysning"]').click();
-            if (await page.locator("#productGrid .product-card").count() !== 1) localFailures.push("Category filter did not return the expected product.");
+            if (await page.locator("#productGrid .product-card").count() !== 2) localFailures.push("Category filter did not return the two expected lighting products.");
             await page.locator('[data-category="alla"]').click();
             await page.locator("#searchInput").fill("ullpläd");
             if (await page.locator("#productGrid .product-card").count() !== 1) localFailures.push("Product search did not return the expected result.");

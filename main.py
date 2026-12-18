@@ -37,6 +37,7 @@ from video_creator_engine import router as video_creator_router
 from trading.api import router as trading_router
 from cj_dropshipping import router as cj_router
 from nexora_admin import router as nexora_admin_router
+from nexora_store_api import router as nexora_store_router
 from trading.live_worker import run_live_tick
 from trading.live_store import load_or_create_live_state
 from trading.live_scheduler import is_live_tick_due
@@ -72,6 +73,7 @@ app.include_router(video_creator_router)
 app.include_router(trading_router)
 app.include_router(cj_router)
 app.include_router(nexora_admin_router)
+app.include_router(nexora_store_router)
 
 # Temporary previews are cleared when the service restarts.
 preview_pages = {}
