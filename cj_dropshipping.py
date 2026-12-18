@@ -237,6 +237,35 @@ def _shipping_quote_rows(data):
     return options
 
 
+def _safe_image_urls(value):
+    """Return unique HTTPS image URLs from CJ image fields only."""
+    if isinstance(value, str):
+        raw = value.strip()
+        if not raw:
+            return []
+        try:
+            decoded = json.loads(raw) if raw.startswith("[") else None
+        except (TypeError, ValueError):
+            decoded = None
+        values = decoded if isinstance(decoded, list) else [raw]
+    elif isinstance(value, list):
+        values = value
+    else:
+        return []
+
+    urls = []
+    for item in values:
+        if not isinstance(item, str):
+            continue
+        url = item.strip()
+        parsed = urllib.parse.urlparse(url)
+        if parsed.scheme != "https" or not parsed.netloc or parsed.username or parsed.password:
+            continue
+        if url not in urls:
+            urls.append(url)
+    return urls
+
+
 def _product_detail_row(data):
     """Return a safe, compact product/variant view from CJ productDetail/query."""
     if not isinstance(data, dict):
@@ -250,6 +279,17 @@ def _product_detail_row(data):
             inventory_by_vid[vid] = item.get("inventory", [])
             if isinstance(item.get("inventory"), list):
                 inventory_checked_vids.add(vid)
+
+    product_name = str(data.get("nameen") or data.get("nameEn") or "Unnamed product")[:200]
+    main_images = _safe_image_urls(data.get("bigimg") or data.get("bigImage"))
+    product_images = _safe_image_urls(data.get("newImgList"))
+    if not product_images:
+        product_images = _safe_image_urls(data.get("img"))
+    real_shot_images = _safe_image_urls(data.get("filmImages"))
+    gallery_urls = []
+    for image_url in (main_images[:1] + product_images + real_shot_images):
+        if image_url not in gallery_urls:
+            gallery_urls.append(image_url)
 
     variants = []
     variant_rows = data.get("stanProducts")
@@ -266,15 +306,16 @@ def _product_detail_row(data):
             "attributes": str(variant.get("variantkey") or "")[:200],
             "price_usd": variant.get("nowPrice") or variant.get("sellprice"),
             "weight_g": variant.get("weight"),
-            "image": str(variant.get("img") or ""),
+            "image": next(iter(_safe_image_urls(variant.get("img") or variant.get("variantImage"))), ""),
             "inventory": inventory_by_vid.get(vid, variant_invs if isinstance(variant_invs, list) else []),
             "stock_checked": stock_checked,
         })
     return {
         "supplier": "CJdropshipping",
         "product_id": str(data.get("id") or ""),
-        "name": str(data.get("nameen") or data.get("nameEn") or "Unnamed product")[:200],
-        "image": str(data.get("bigimg") or data.get("bigImage") or ""),
+        "name": product_name,
+        "image": main_images[0] if main_images else "",
+        "gallery": [{"src": image_url, "alt": product_name} for image_url in gallery_urls],
         "sale_status": str(data.get("saleStatus") or ""),
         "one_piece_dropshipping_enabled": data.get("isOnePsale"),
         "product_properties": data.get("propertyen") or "",

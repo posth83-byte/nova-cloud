@@ -23,8 +23,48 @@
     const matches=visibleProducts();
     $("#resultCount").textContent=matches.length+" produkter";
     if(!matches.length){grid.innerHTML='<p class="empty-state">Vi hittade inga produkter. Prova ett annat sökord.</p>';return;}
-    grid.innerHTML=matches.map(p=>'<article class="product-card" data-product="'+p.id+'"><div class="product-image-wrap"><img class="product-image" src="'+p.image+'" alt="'+p.alt+'" loading="lazy"><span class="product-badge">'+(p.badge||p.categoryLabel)+'</span><button class="quick-add" type="button" data-add="'+p.id+'">Lägg i varukorg</button></div><div class="product-info"><span class="product-category">'+p.categoryLabel+'</span><div class="product-title-row"><h3 class="product-title">'+p.name+'</h3><span class="product-price">'+money(p.price)+'</span></div><p class="product-description">'+p.description+'</p></div></article>').join("");
+    grid.innerHTML=matches.map(p=>'<article class="product-card" data-product="'+p.id+'"><button class="product-image-wrap product-open" type="button" data-open-product="'+p.id+'" aria-label="Visa mer om '+p.name+'"><img class="product-image" src="'+p.image+'" alt="'+p.alt+'" loading="lazy"><span class="product-badge">'+(p.badge||p.categoryLabel)+'</span><span class="view-product">Visa produkt <b>→</b></span></button><div class="product-info"><span class="product-category">'+p.categoryLabel+'</span><div class="product-title-row"><button class="product-title product-title-button" type="button" data-open-product="'+p.id+'">'+p.name+'</button><span class="product-price">'+money(p.price)+'</span></div><p class="product-description">'+p.description+'</p><button class="quick-add-inline" type="button" data-add="'+p.id+'">Lägg i varukorg</button></div></article>').join("");
   }
+  let activeDetailProduct = null;
+  let activeGalleryIndex = 0;
+  function renderDetailGallery(){
+    const images=Array.isArray(activeDetailProduct?.gallery) && activeDetailProduct.gallery.length ? activeDetailProduct.gallery : [{src:activeDetailProduct.image,alt:activeDetailProduct.alt}];
+    const selected=images[Math.min(activeGalleryIndex,images.length-1)];
+    $("#detailImage").src=selected.src; $("#detailImage").alt=selected.alt || activeDetailProduct.alt;
+    $("#detailImageCaption").textContent=images.length>1 ? "PRODUKTBILD · "+(activeGalleryIndex+1)+" / "+images.length : "PRODUKTBILD · FÖRHANDSVISNING";
+    const thumbs=$("#detailGalleryThumbs");
+    thumbs.replaceChildren();
+    if(images.length>1){
+      images.forEach((image,index)=>{
+        const button=document.createElement("button");
+        button.className="detail-thumb"+(index===activeGalleryIndex?" active":"");
+        button.type="button";
+        button.dataset.galleryIndex=String(index);
+        button.setAttribute("aria-label","Visa produktbild "+(index+1));
+        button.setAttribute("aria-pressed",String(index===activeGalleryIndex));
+        const thumbnail=document.createElement("img");
+        thumbnail.src=image.src;
+        thumbnail.alt="";
+        button.append(thumbnail);
+        thumbs.append(button);
+      });
+    }
+  }
+  function openProductDetail(id){
+    const p=products.find(item=>item.id===id); if(!p)return;
+    activeDetailProduct=p; activeGalleryIndex=0; renderDetailGallery();
+    $("#detailCategory").textContent=p.categoryLabel.toLocaleUpperCase("sv"); $("#detailName").textContent=p.name;
+    $("#detailPrice").textContent=money(p.price); $("#detailDescription").textContent=p.description; $("#detailInfo").textContent=p.description;
+    $("#productModalBackdrop").classList.add("open"); $("#productModalBackdrop").setAttribute("aria-hidden","false");
+    document.body.style.overflow="hidden"; $("#productModalClose").focus();
+  }
+  $("#detailGalleryThumbs").addEventListener("click",event=>{const thumb=event.target.closest("[data-gallery-index]");if(!thumb||!activeDetailProduct)return;activeGalleryIndex=Number(thumb.dataset.galleryIndex);renderDetailGallery();});
+  function closeProductDetail(){ $("#productModalBackdrop").classList.remove("open"); $("#productModalBackdrop").setAttribute("aria-hidden","true"); document.body.style.overflow=""; activeDetailProduct=null; }
+  $("#productGrid").addEventListener("click",event=>{const open=event.target.closest("[data-open-product]");const add=event.target.closest("[data-add]");if(open)openProductDetail(open.dataset.openProduct);if(add){event.stopPropagation();addToCart(add.dataset.add);}});
+  $("#productModalClose").addEventListener("click",closeProductDetail);
+  $("#productModalBackdrop").addEventListener("click",event=>{if(event.target===$("#productModalBackdrop"))closeProductDetail();});
+  $("#detailAddToCart").addEventListener("click",()=>{if(!activeDetailProduct)return;const id=activeDetailProduct.id;closeProductDetail();addToCart(id);openCart();});
+  document.addEventListener("keydown",event=>{if(event.key==="Escape" && $("#productModalBackdrop").classList.contains("open"))closeProductDetail();});
   function cartCount(){return cart.reduce((sum,line)=>sum+line.quantity,0);}
   function cartTotal(){return cart.reduce((sum,line)=>{const p=products.find(item=>item.id===line.id);return sum+(p?p.price*line.quantity:0);},0);}
   function renderCart(){
@@ -41,7 +81,6 @@
   function closeCheckout(){ $("#checkoutBackdrop").classList.remove("open");document.body.style.overflow="";}
   let toastTimer;
   function showToast(message){const toast=$("#toast");toast.textContent=message;toast.classList.add("show");clearTimeout(toastTimer);toastTimer=setTimeout(()=>toast.classList.remove("show"),2200);}
-  $("#productGrid").addEventListener("click",event=>{const button=event.target.closest("[data-add]");if(button)addToCart(button.dataset.add);});
   $("#filterRow").addEventListener("click",event=>{const button=event.target.closest("[data-category]");if(!button)return;category=button.dataset.category;$$(".filter-chip").forEach(chip=>chip.classList.toggle("active",chip===button));renderProducts();});
   $("#searchInput").addEventListener("input",event=>{search=event.target.value.trim().toLocaleLowerCase("sv");renderProducts();});
   $("#cartOpen").addEventListener("click",openCart);$("#cartClose").addEventListener("click",closeCart);$("#drawerBackdrop").addEventListener("click",closeCart);

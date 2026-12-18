@@ -59,6 +59,16 @@
       <p class="image-note">Produktbilderna är inspirationsbilder. Exakta produkter, leverantörer, lagerstatus och priser ska verifieras innan butiken öppnas för köp.</p>
     </section>
 
+  <div class="product-modal-backdrop" id="productModalBackdrop" aria-hidden="true">
+    <section class="product-modal" role="dialog" aria-modal="true" aria-labelledby="detailName">
+      <button class="icon-button product-modal-close" id="productModalClose" type="button" aria-label="Stäng produktsidan">×</button>
+      <div class="detail-gallery"><img id="detailImage" src="" alt=""><span class="detail-image-caption" id="detailImageCaption">PRODUKTBILD · FÖRHANDSVISNING</span><div class="detail-gallery-thumbs" id="detailGalleryThumbs" aria-label="Fler produktbilder"></div></div>
+      <div class="detail-content"><p class="eyebrow" id="detailCategory"></p><h2 id="detailName"></h2><p class="detail-price" id="detailPrice"></p>
+        <p class="detail-description" id="detailDescription"></p>
+        <div class="detail-facts"><div><strong>Produktinformation</strong><p id="detailInfo"></p></div><div><strong>Material och mått</strong><p>Publiceras när den exakta leverantörsvarianten har verifierats.</p></div><div><strong>Lager och leverans</strong><p>Lagerstatus och leveranstid kontrolleras mot leverantören innan produkten kan köpas.</p></div></div>
+        <button class="button button-dark full-width" id="detailAddToCart" type="button">Lägg i varukorg</button>
+        <p class="detail-disclaimer">Detta är en produktförhandsvisning. Bild och beskrivning är ännu inte verifierade mot en specifik leverantörsvariant.</p>
+      </div></section></div>
     <section class="editorial section-wrap" id="om-nexora">
       <div class="editorial-image" role="img" aria-label="Naturliga material och lugn skandinavisk inredning"></div>
       <div class="editorial-copy"><p class="eyebrow">THE NEXORA WAY</p><h2>Mer av det du tycker om.</h2><p>Vi tror på produkter som gör vardagen lite bättre – genom smart funktion, genomtänkt design och detaljer som håller över tid.</p><a href="#produkter" class="text-link">Utforska utvalda favoriter <span>→</span></a></div>
