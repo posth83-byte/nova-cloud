@@ -1379,6 +1379,10 @@ def run_live_tick() -> dict[str, Any]:
             market = by_symbol.get(symbol)
             if not market:
                 continue
+            # Use this pair's own ticker spread. The earlier market-filter loop
+            # also visits unrelated pairs and must not leak its last value into
+            # this order decision.
+            spread = _d(market.get("spread_pct") or "99")
             history = fetch_ohlc_candles(
                 symbol, interval=5, api_pair=market.get("api_pair"),
                 min_order_qty=market.get("min_order_qty"),

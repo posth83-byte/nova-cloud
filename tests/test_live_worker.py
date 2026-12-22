@@ -961,6 +961,13 @@ class LiveWorkerTests(unittest.TestCase):
             "min_order_qty": 1.0, "min_cost_quote": 1.0,
             "price_decimals": 5, "lot_decimals": 8,
         }
+        unrelated_wide_market = {
+            "symbol": "WIDE/EUR", "api_pair": "WIDEEUR",
+            "base_asset": "WIDE", "last": 10.0, "ask": 12.0, "bid": 10.0,
+            "spread_pct": 18.18182, "volume_24h_quote_est": 25000.0,
+            "min_order_qty": 0.1, "min_cost_quote": 1.0,
+            "price_decimals": 4, "lot_decimals": 8,
+        }
         candles = [{"timestamp": 1000 + i * 3600, "close": 0.074} for i in range(40)]
         actual = "252.22179157"
         intent = {
@@ -995,7 +1002,9 @@ class LiveWorkerTests(unittest.TestCase):
                 {"ZEUR": "0.1037", "ALGO": actual},
                 {"ZEUR": "19.0", "ALGO": "0"},
             ]),
-            patch.object(live_worker, "scan_markets", return_value={"markets": [market]}),
+            # The unrelated wide-spread market comes last in the initial scan.
+            # It must not overwrite ALGO/EUR's spread used by its sell gate.
+            patch.object(live_worker, "scan_markets", return_value={"markets": [market, unrelated_wide_market]}),
             patch.object(live_worker, "build_news_radar", return_value={"headlines": [], "status": "no_fresh_matched_headlines", "headline_count": 0, "feeds": []}),
             patch.object(live_worker, "fetch_ohlc_candles", return_value={"candles": candles}),
             patch.object(live_worker, "_cross_signal", return_value=(False, True)),
