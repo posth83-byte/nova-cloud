@@ -982,6 +982,75 @@ header .logo{color:#ffad7b}header h1{color:#fff2e9;text-shadow:0 0 25px #ff5b2b}
   #homeView .headquarters>.premium-office .jarvis-hud { width:26%!important; }
   #homeView .headquarters>.premium-office .jarvis-hud button span { display:none!important; }
 }
+
+/* Reference-matched JARVIS command bridge */
+.jarvis-reference-dashboard{--jr-orange:#ff6b18;--jr-glow:#ff4d12;--jr-panel:rgba(8,10,16,.91);color:#f5eee8;background:#050609;min-height:calc(100svh - 88px);padding:10px 12px 12px;overflow:hidden;font-family:Inter,Arial,sans-serif}
+body:has(.jarvis-reference-dashboard){background:#050609}
+#homeView>.section-label,#homeView>.headquarters{display:none!important}
+#homeView{margin:0!important;padding:0!important}
+.jr-topbar{height:68px;display:flex;align-items:center;gap:18px;border:1px solid #71300f;border-radius:16px;padding:7px 14px;background:linear-gradient(90deg,#140a08,#08090d 52%,#130905);box-shadow:0 0 24px #ff5a171c}
+.jr-brand{display:flex;align-items:center;gap:10px;min-width:215px;color:#ff741f}.jr-brand-mark{font-size:38px;text-shadow:0 0 15px #ff5a17}.jr-brand b{display:block;font-size:27px;letter-spacing:2px}.jr-brand small{display:block;font-size:9px;letter-spacing:2px;color:#e3a17b}
+.jr-nav{display:flex;align-items:center;justify-content:center;gap:4px;flex:1}.jr-nav button{background:transparent;color:#c9c4c0;border:1px solid transparent;border-radius:9px;padding:11px 13px;font-size:12px;white-space:nowrap}.jr-nav button.active{border-color:#ff701e;background:linear-gradient(#6c230d,#2b1009);color:#ffb36b;box-shadow:0 0 14px #ff5a1844}
+.jr-live{border:1px solid #70401e;border-radius:30px;padding:10px 13px;font-size:11px;white-space:nowrap}.jr-live i{display:inline-block;width:9px;height:9px;border-radius:50%;background:#00ee62;box-shadow:0 0 9px #00ee62;margin-right:5px}.jr-clock{text-align:center;border:1px solid #51301f;border-radius:12px;padding:6px 12px;min-width:74px}.jr-clock b{display:block;font-size:19px}.jr-clock small{font-size:9px;color:#c5a997}
+.jr-command-scene{height:clamp(450px,58vh,650px);position:relative;margin:10px 0 12px;overflow:hidden;border:1px solid #5b2a15;border-radius:18px;background:radial-gradient(ellipse at 50% 40%,#4a170b 0,#180b0b 30%,#080b13 66%,#050609 100%);isolation:isolate}
+.jr-window-glow{position:absolute;inset:8% 17% 30%;background:linear-gradient(180deg,#0d2540,#d56b35 62%,#09101a);clip-path:polygon(18% 0,82% 0,100% 100%,0 100%);opacity:.52;border:2px solid #ff6a1a}
+.jr-window-glow:after{content:"";position:absolute;inset:50% 0 0;background:linear-gradient(0deg,#05070c,transparent)}
+.jr-horizon{position:absolute;left:0;right:0;top:56%;height:2px;background:#ff7b32;box-shadow:0 0 22px 8px #f60;opacity:.5}
+.jr-side{position:absolute;z-index:7;top:14px;width:255px;padding:13px;border:1px solid #a34a1d;border-radius:16px;background:linear-gradient(145deg,rgba(18,12,12,.96),rgba(4,8,15,.94));box-shadow:0 0 18px #f60a1a}.jr-left{left:14px}.jr-right{right:14px}.jr-side h3,.jr-panel h3{margin:0 0 10px;font-size:13px;letter-spacing:.5px}.jr-avatar{width:90px;height:96px;margin:2px auto 4px;border:2px solid #ff6a18;border-radius:50%;display:grid;place-items:center;box-shadow:0 0 25px #ff4d25}.jr-avatar svg{width:76px;height:82px;fill:#160d0a;stroke:#ff6b24;stroke-width:3;stroke-linecap:round;stroke-linejoin:round}.jr-quote{text-align:center;font-size:12px;line-height:1.55;margin:5px 0 12px}.jr-metric{display:flex;justify-content:space-between;border-top:1px solid #4b291b;padding:7px 2px;font-size:12px}.jr-metric b{font-size:13px}.jr-system{margin-top:8px;padding:10px;border:1px solid #ff6b24;border-radius:10px;display:grid;grid-template-columns:1fr auto;gap:6px;font-size:12px}.jr-system b{color:#00e86b}.jr-spark{grid-column:1/-1;height:24px;position:relative;background:linear-gradient(165deg,transparent 45%,#ff7b26 47%,transparent 50%);border-bottom:1px solid #6c341b}
+.jr-right h3{display:flex;justify-content:space-between}.jr-right h3 em{font-style:normal;color:#ff4c3a;font-size:10px}.jr-activity{display:grid;gap:0}.jr-activity-row{padding:10px 2px;border-top:1px solid #39251d;font-size:11px;display:flex;gap:8px;align-items:center}.jr-activity-row span{color:#ff8b38;font-size:17px}.jr-activity-row b{font-weight:500;flex:1}.jr-activity-row small{color:#a7a09a;white-space:nowrap}.jr-empty{font-size:11px;color:#a89c94;padding:12px 4px}
+.jr-globe{position:absolute;z-index:2;left:50%;top:3%;transform:translateX(-50%);width:clamp(190px,29vw,350px);aspect-ratio:1;border-radius:50%;border:2px solid #ff6b24;background:radial-gradient(circle at 50% 45%,#ffb24a 0,#ed4a0b 18%,#70200e 44%,#170b11 70%,transparent 72%);box-shadow:0 0 30px #ff4b1d, inset 0 0 30px #ff9a42;display:grid;place-items:center}
+.jr-globe:before,.jr-globe:after{content:"";position:absolute;border:2px solid #ff742d;border-radius:50%;inset:-9% -17%;transform:rotate(-12deg);box-shadow:0 0 12px #ff531b}.jr-globe:after{inset:-17% -8%;transform:rotate(65deg);opacity:.7}.jr-globe-grid{position:absolute;inset:8%;border-radius:50%;background:repeating-linear-gradient(0deg,transparent 0 17px,#ff8a3c55 18px 19px),repeating-linear-gradient(90deg,transparent 0 17px,#ff8a3c55 18px 19px);mask-image:radial-gradient(circle,#000 45%,transparent 73%)}.jr-globe-ring{position:absolute;inset:-27% -32%;border:3px solid #ff5c20;border-radius:50%;transform:rotate(-9deg);box-shadow:0 0 18px #ff4c14}.jr-globe-title{z-index:1;text-align:center;color:#ffb13c;font-size:clamp(26px,4vw,48px);font-weight:900;text-shadow:0 0 18px #ff5a18;letter-spacing:2px}.jr-globe-title small{display:block;font-size:.45em;letter-spacing:1px}
+.jr-console-floor{position:absolute;z-index:1;left:17%;right:17%;bottom:3%;height:27%;border:3px solid #ff651c;border-radius:50%;background:radial-gradient(ellipse,#ff5c1a55,transparent 68%);box-shadow:0 0 22px #ff501c, inset 0 0 22px #ff501c}
+.jr-team{position:absolute;z-index:5;left:18%;right:18%;bottom:10%;height:44%;display:flex;align-items:flex-end;justify-content:space-around;gap:8px}
+.jr-worker{position:relative;width:19%;height:100%;border:0;background:transparent;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;padding:0 2px 9px;text-shadow:0 1px 5px #000;cursor:pointer}
+.jr-bot{position:relative;width:68%;height:66%;min-height:80px;border:2px solid currentColor;border-radius:48% 48% 20% 20%;background:linear-gradient(145deg,#28333f,#080b12 70%);box-shadow:0 0 20px currentColor;clip-path:polygon(22% 0,78% 0,100% 32%,91% 100%,9% 100%,0 32%)}
+.jr-bot:before{content:"";position:absolute;left:23%;right:23%;top:15%;height:27%;border:2px solid currentColor;border-radius:45% 45% 30% 30%;background:linear-gradient(90deg,#02050b,#24303b,#02050b)}
+.jr-bot:after{content:"";position:absolute;left:33%;right:33%;top:26%;height:4px;background:currentColor;box-shadow:0 0 9px currentColor}
+.jr-bot i{position:absolute;left:34%;right:34%;top:54%;height:16%;border:1px solid currentColor;border-radius:50%;box-shadow:0 0 10px currentColor}
+.jr-worker b{font-size:12px;margin-top:3px}.jr-worker small{font-size:9px}.jr-worker em{font-style:normal;font-size:9px;color:#00f078;margin-top:2px}
+.jr-worker.nova{color:#22aaff}.jr-worker.web{color:#00e6a1}.jr-worker.jarvis{color:#ff7a21;width:22%;height:108%}.jr-worker.jarvis .jr-bot{height:72%;width:78%}.jr-worker.jarvis b{font-size:14px}.jr-worker.trade{color:#c15cff}.jr-worker.cj{color:#35baff}
+.jr-worker:focus-visible{outline:2px solid currentColor;border-radius:10px}
+.jr-bottom{display:grid;grid-template-columns:1fr 1.25fr 1fr;gap:12px}.jr-panel{min-height:150px;padding:12px;border:1px solid #8a3c18;border-radius:15px;background:linear-gradient(145deg,#100b0b,#070b12);box-shadow:0 0 15px #ff5c1714}.jr-panel h3{display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #5d2d18;padding-bottom:8px}.jr-panel h3 button{background:none;border:0;color:#55aaff;font-size:10px}.jr-task-row{display:flex;align-items:center;gap:8px;padding:6px 0;font-size:10px}.jr-task-row span{color:#ff922e}.jr-task-row b{font-weight:500;flex:1}.jr-task-row small{color:#aaa}.jr-project-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}.jr-project-grid button{border:1px solid #342a28;border-radius:10px;background:#0b0d13;color:#eee;padding:10px 3px;display:flex;flex-direction:column;align-items:center;gap:4px}.jr-project-grid button b{font-size:23px;color:#2e9cff}.jr-project-grid button strong{font-size:10px}.jr-project-grid button small{font-size:9px;color:#00e36d}.jr-result-main{display:flex;align-items:center;gap:15px}.jr-result-main b{font-size:48px;color:#ff741e}.jr-result-main span{font-size:12px}.jr-result-bars{height:48px;display:flex;align-items:end;gap:6px;border-bottom:1px solid #693416}.jr-result-bars i{display:block;flex:1;background:linear-gradient(#ff9a28,#e7460c);height:30%}.jr-result-bars i:nth-child(2){height:48%}.jr-result-bars i:nth-child(3){height:40%}.jr-result-bars i:nth-child(4){height:65%}.jr-result-bars i:nth-child(5){height:58%}.jr-result-bars i:nth-child(6){height:80%}.jr-result-bars i:nth-child(7){height:100%}.jr-results>small{font-size:9px;color:#9e8d80}
+@media(max-width:900px){.jr-brand{min-width:auto}.jr-brand b{font-size:20px}.jr-nav button{padding:9px 7px}.jr-nav button span{display:none}.jr-side{width:210px}.jr-team{left:23%;right:23%}.jr-worker small{font-size:8px}}
+@media(max-width:650px){
+ .jarvis-reference-dashboard{min-height:calc(100svh - 58px);height:calc(100svh - 58px);padding:5px;display:flex;flex-direction:column;gap:5px}
+ .jr-topbar{height:45px;min-height:45px;padding:4px 6px;gap:5px;border-radius:10px}
+ .jr-brand{gap:4px}.jr-brand-mark{font-size:24px}.jr-brand b{font-size:16px;letter-spacing:1px}.jr-brand small{font-size:6px;letter-spacing:1px}
+ .jr-nav{gap:1px;justify-content:flex-start}.jr-nav button{font-size:11px;padding:6px 5px}.jr-nav button span{display:none}
+ .jr-live{font-size:0;padding:7px 8px}.jr-live i{margin:0}.jr-live span{font-size:10px}
+ .jr-clock{min-width:47px;padding:4px}.jr-clock b{font-size:13px}.jr-clock small{font-size:7px}
+ .jr-command-scene{flex:1;min-height:0;height:auto;margin:0;border-radius:10px}
+ .jr-side{top:6px;width:29%;padding:6px;border-radius:9px}.jr-left{left:5px}.jr-right{right:5px}
+ .jr-side h3{font-size:7px;line-height:1.2;margin-bottom:4px}.jr-avatar{width:44px;height:45px;margin:2px auto}.jr-avatar svg{width:38px;height:40px}.jr-quote{font-size:7px;line-height:1.3;margin:3px 0 5px}.jr-metric{font-size:7px;padding:4px 0}.jr-metric b{font-size:8px}.jr-system{font-size:7px;padding:5px;margin-top:4px}.jr-spark{height:10px}
+ .jr-right h3 em{font-size:6px}.jr-activity-row{padding:6px 0;gap:3px;font-size:6px}.jr-activity-row span{font-size:10px}.jr-activity-row small{font-size:5px}
+ .jr-globe{top:10%;width:clamp(105px,35vw,145px)}.jr-globe-title{font-size:21px}.jr-globe-ring{inset:-20% -25%}
+ .jr-team{left:28%;right:28%;bottom:7%;height:38%;gap:2px}.jr-worker{width:19%;padding:0 0 4px}.jr-bot{min-height:40px;width:74%;height:59%}.jr-worker b{font-size:6px}.jr-worker small{font-size:5px}.jr-worker em{font-size:5px}.jr-worker.jarvis{width:23%;height:100%}.jr-worker.jarvis .jr-bot{width:85%;height:67%}.jr-worker.jarvis b{font-size:7px}
+ .jr-console-floor{left:25%;right:25%;bottom:4%;height:20%}
+ .jr-bottom{grid-template-columns:1fr 1fr;gap:5px;flex:0 0 27%;min-height:145px;max-height:190px}
+ .jr-panel{min-height:0;padding:6px;border-radius:9px;overflow:hidden}.jr-panel h3{font-size:7px;margin-bottom:4px;padding-bottom:4px}.jr-panel h3 button{font-size:6px}
+ .jr-tasks{display:none}.jr-project-grid{gap:3px}.jr-project-grid button{padding:5px 1px;gap:2px}.jr-project-grid button b{font-size:15px}.jr-project-grid button strong{font-size:6px}.jr-project-grid button small{font-size:6px}
+ .jr-results{grid-column:2}.jr-result-main{gap:7px}.jr-result-main b{font-size:27px}.jr-result-main span{font-size:7px}.jr-result-bars{height:28px;gap:3px}.jr-results>small{font-size:6px}
+ .jr-projects{grid-column:1}.jr-results{grid-column:2}
+}
+
+/* Full-screen command deck replaces the old tall landing header */
+body:has(#homeView:not(.hidden))>header{display:none!important}
+body:has(#homeView:not(.hidden)) main{max-width:none!important;width:100%!important;margin:0!important;padding:0!important}
+
+@media(min-width:651px){.jarvis-reference-dashboard{height:100svh;min-height:100svh}}
+@media(max-width:650px){.jarvis-reference-dashboard{height:100svh;min-height:100svh}}
+
+.jr-enter{position:absolute!important;z-index:9!important;left:50%!important;bottom:2%!important;transform:translateX(-50%)!important;margin:0!important;padding:7px 15px!important;border:1px solid #ff7b32!important;border-radius:20px!important;background:#401608!important;color:#ffd2a3!important;font-size:10px!important;white-space:nowrap!important}
+@media(max-width:650px){.jr-enter{bottom:1%!important;padding:5px 10px!important;font-size:8px!important}}
+
+.jarvis-reference-dashboard .jr-worker.jarvis-nova-link{position:relative!important;left:auto!important;right:auto!important;bottom:auto!important;transform:none!important;display:flex!important}
+
+.jr-command-scene .jarvis-nova-link{position:absolute!important;z-index:9!important;right:2%!important;bottom:2%!important;left:auto!important;top:auto!important;padding:7px 10px!important;border:1px solid #b77aff!important;border-radius:12px!important;background:#180d28!important;color:#e5c7ff!important;font-size:10px!important}
+@media(max-width:650px){.jr-command-scene .jarvis-nova-link{right:2%!important;bottom:1%!important;padding:5px 7px!important;font-size:7px!important}}
+
+/* Keep the existing collaboration and Trade AI room controls reachable below the dashboard */
+#homeView>#teamRoomShell{display:block!important}
+#homeView>#teamRoomShell .team-room-link{display:inline-flex!important}
 </style>
 </head>
 <body>
@@ -993,6 +1062,55 @@ header .logo{color:#ffad7b}header h1{color:#fff2e9;text-shadow:0 0 25px #ff5b2b}
 </header>
 <main>
 <div id="homeView">
+<div class="jarvis-reference-dashboard" id="jarvisReferenceDashboard">
+ <nav class="jr-topbar">
+  <div class="jr-brand"><span class="jr-brand-mark">◉</span><div><b>JARVIS</b><small>AI COMMAND CENTER</small></div></div>
+  <div class="jr-nav">
+   <button class="active" onclick="goHome()">⌂ <span>AI RUM</span></button>
+   <button onclick="document.getElementById('teamTask')?.scrollIntoView({behavior:'smooth'})">▣ <span>UPPDRAG</span></button>
+   <button onclick="document.getElementById('teamRoomShell')?.scrollIntoView({behavior:'smooth'})">▤ <span>PROJEKT</span></button>
+   <button onclick="document.getElementById('activityPanel')?.scrollIntoView({behavior:'smooth'})">◉ <span>RESULTAT</span></button>
+   <button onclick="document.getElementById('cloudStatus')?.scrollIntoView({behavior:'smooth'})">◈ <span>SYSTEMSTATUS</span></button>
+  </div>
+  <div class="jr-live"><i></i> Alla system online <span>⚡</span></div>
+  <div class="jr-clock"><b id="jrClock">--:--</b><small id="jrDate">--</small></div>
+ </nav>
+ <section class="jr-command-scene">
+  <div class="jr-window-glow"></div><div class="jr-horizon"></div>
+  <aside class="jr-side jr-left">
+   <h3>JARVIS HUVUDKONTROLL</h3>
+   <div class="jr-avatar"><svg viewBox="0 0 100 110"><path d="M50 5 78 17 89 43 82 75 50 103 18 75 11 43 22 17Z"/><path d="M27 33 37 19 63 19 73 33 69 60 50 76 31 60Z"/><path d="M29 43 43 47 50 43 57 47 71 43M35 64 50 71 65 64M50 20V39M19 48 30 55M81 48 70 55"/></svg></div>
+   <p class="jr-quote">”Teamet är online.<br/>Vad ska vi åstadkomma idag?”</p>
+   <div class="jr-metric"><span>◉ Aktiva uppdrag</span><b id="jrActiveCount">—</b></div>
+   <div class="jr-metric"><span>▣ I kö</span><b id="jrQueueCount">—</b></div>
+   <div class="jr-metric"><span>✓ Klart idag</span><b id="jrDoneCount">—</b></div>
+   <div class="jr-system"><span>Systemstatus</span><b id="jrSystemState">●</b><div class="jr-spark"><i></i></div></div>
+  </aside>
+  <aside class="jr-side jr-right">
+   <h3>SENASTE AKTIVITET <em>● LIVE</em></h3>
+   <div class="jr-activity" id="jrActivityFeed"><div class="jr-empty">Hämtar senaste aktivitet…</div></div>
+  </aside>
+  <div class="jr-globe"><div class="jr-globe-grid"></div><div class="jr-globe-ring"></div><div class="jr-globe-title">JARVIS<small>TAR RODRET</small></div></div>
+  <div class="jr-console-floor"></div><button type="button" class="jarvis-open jr-enter" onclick="enterRoom('jarvis')">ÖPPNA JARVIS</button><button type="button" class="jarvis-nova-link" onclick="enterRoom('nova')">ÖPPNA NOVA ↗</button>
+  <div class="jr-team">
+   <button class="jr-worker nova" onclick="enterRoom('nova')"><span class="jr-bot"><i></i></span><b>NOVA</b><small>Media & Video</small><em>● Arbetar...</em></button>
+   <button class="jr-worker web" onclick="enterRoom('web')"><span class="jr-bot"><i></i></span><b>WEBMASTER</b><small>Webb & E-handel</small><em>● Redo</em></button>
+   <button class="jr-worker jarvis" onclick="enterRoom('jarvis')"><span class="jr-bot"><i></i></span><b>JARVIS</b><small>Projektledning</small><em>● Aktiv</em></button>
+   <button class="jr-worker trade" onclick="openTradeRoom()"><span class="jr-bot"><i></i></span><b>TRADE AI</b><small>Trading & Analys</small><em>● Arbetar...</em></button>
+   <button class="jr-worker cj" onclick="document.getElementById('teamRoomShell')?.scrollIntoView({behavior:'smooth'})"><span class="jr-bot"><i></i></span><b>CJ DROPSHIPPING</b><small>Inköp & Leverantör</small><em>● Redo</em></button>
+  </div>
+ </section>
+ <section class="jr-bottom">
+  <article class="jr-panel jr-tasks"><h3>AKTIVA UPPDRAG <button onclick="document.getElementById('teamTask')?.scrollIntoView({behavior:'smooth'})">Visa alla →</button></h3><div id="jrTaskFeed"><div class="jr-empty">Uppdragsstatus hämtas…</div></div></article>
+  <article class="jr-panel jr-projects"><h3>PROJEKTSTATUS <button onclick="document.getElementById('teamRoomShell')?.scrollIntoView({behavior:'smooth'})">Visa alla →</button></h3><div class="jr-project-grid">
+   <button onclick="enterRoom('web')"><b>◎</b><strong>NEXORA</strong><small id="jrNexoraState">Kontrollerar</small></button>
+   <button onclick="openTradeRoom()"><b>▥</b><strong>TRADE AI</strong><small id="jrTradeState">Kontrollerar</small></button>
+   <button onclick="enterRoom('nova')"><b>▷</b><strong>NOVA</strong><small id="jrNovaState">Kontrollerar</small></button>
+   <button onclick="document.getElementById('teamRoomShell')?.scrollIntoView({behavior:'smooth'})"><b>☷</b><strong>SHOPPING LIST</strong><small id="jrShoppingState">Tillgänglig</small></button>
+  </div></article>
+  <article class="jr-panel jr-results"><h3>RESULTAT & DRIFT</h3><div class="jr-result-main"><b id="jrResultCount">—</b><span>Registrerade<br/>aktiviteter</span></div><div class="jr-result-bars"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><small>Aktivitetsloggen uppdateras löpande</small></article>
+ </section>
+</div>
  <div class="section-label">CENTRAL COMMAND / ÖVERSIKT</div>
  <section class="headquarters">
   <div class="hq-caption">NOVA CLOUD / CENTRAL AI HEADQUARTERS</div>
@@ -1024,9 +1142,9 @@ header .logo{color:#ffad7b}header h1{color:#fff2e9;text-shadow:0 0 25px #ff5b2b}
     <div class="jarvis-role">CHIEF AI COMMANDER</div>
     <div class="jarvis-wave" aria-hidden="true"><i style="--wave:6px"></i><i style="--wave:13px"></i><i style="--wave:20px"></i><i style="--wave:11px"></i><i style="--wave:24px"></i><i style="--wave:14px"></i><i style="--wave:8px"></i><i style="--wave:18px"></i><i style="--wave:10px"></i><i style="--wave:22px"></i><i style="--wave:12px"></i><i style="--wave:7px"></i></div>
     <div class="jarvis-listening">LISTENING · READY FOR YOUR COMMAND</div>
-    <button class="jarvis-open" type="button" onclick="enterRoom('jarvis')">ENTER JARVIS CONTROL ROOM</button>
+    <button class="jr-hidden-jarvis-open" type="button" onclick="enterRoom('jarvis')">ENTER JARVIS CONTROL ROOM</button>
     <div class="jarvis-landing-hint">TALA MED JARVIS · HAN LEDER HELA AI-TEAMET</div>
-    <button class="jarvis-nova-link" type="button" onclick="event.stopPropagation();enterRoom('nova')">ÖPPNA NOVA STUDIO ↗</button>
+    <button class="jr-legacy-nova-link" type="button" onclick="event.stopPropagation();enterRoom('nova')">ÖPPNA NOVA STUDIO ↗</button>
    </div>
    <svg class="office-art" viewBox="0 0 1200 820" role="img" aria-label="Ett varmt och mysigt AI-kontor med fyra tydliga arbetsplatser för JARVIS, NOVA, WEBMASTER och GAME DEVELOPER">
     <defs>
@@ -3664,6 +3782,37 @@ document.addEventListener("visibilitychange",()=>{
  else if(!$("tradeView").classList.contains("hidden"))refreshTradeDashboard();
 });
 
+</script>
+
+<script>
+(function(){
+ const $=id=>document.getElementById(id);
+ function syncJrDashboard(){
+  const activity=$("activityList"), feed=$("jrActivityFeed");
+  if(activity&&feed){
+   const rows=[...activity.children].slice(0,5);
+   feed.innerHTML=rows.length?rows.map((n,i)=>{
+    const t=(n.innerText||n.textContent||"").replace(/\s+/g," ").trim();
+    return '<div class="jr-activity-row"><span>'+["🚀","🛒","▶","✓","↗"][i]+'</span><b>'+escapeJr(t.slice(0,78)||"Aktivitet registrerad")+'</b><small>logg</small></div>';
+   }).join(""):'<div class="jr-empty">Inga nya aktiviteter ännu</div>';
+  }
+  const task=$("teamTask"), taskFeed=$("jrTaskFeed");
+  if(task&&taskFeed){const txt=(task.innerText||task.textContent||"").trim();taskFeed.innerHTML='<div class="jr-task-row"><span>▶</span><b>'+escapeJr(txt||"Inget aktivt uppdrag")+'</b><small>Live</small></div>';}
+  const count=activity?activity.children.length:0;
+  if($("jrResultCount"))$("jrResultCount").textContent=String(count);
+  if($("jrActiveCount"))$("jrActiveCount").textContent=task&&/inget aktivt/i.test(task.textContent)?"0":"1";
+  if($("jrQueueCount"))$("jrQueueCount").textContent="—";
+  if($("jrDoneCount"))$("jrDoneCount").textContent="—";
+  const status=$("cloudStatus")?.textContent||"";
+  if($("jrSystemState"))$("jrSystemState").textContent=/online|ansluten/i.test(status)?"●":"◌";
+  const set=(id,source)=>{const el=$(id),src=$(source);if(el&&src)el.textContent=(src.textContent||"").replace(/\s+/g," ").trim().slice(0,18)||"Kontrollerar";};
+  set("jrNexoraState","webStatus");set("jrTradeState","tradeStatus");set("jrNovaState","novaStatus");
+  if($("jrShoppingState"))$("jrShoppingState").textContent="Tillgänglig";
+ }
+ function escapeJr(v){return String(v).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
+ function tick(){const d=new Date();if($("jrClock"))$("jrClock").textContent=d.toLocaleTimeString("sv-SE",{hour:"2-digit",minute:"2-digit"});if($("jrDate"))$("jrDate").textContent=d.toLocaleDateString("sv-SE",{day:"numeric",month:"short",year:"numeric"});}
+ document.addEventListener("DOMContentLoaded",()=>{syncJrDashboard();tick();setInterval(()=>{syncJrDashboard();tick()},5000);});
+})();
 </script>
 </body>
 </html>
