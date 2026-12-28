@@ -1044,6 +1044,9 @@ body:has(#homeView:not(.hidden)) main{max-width:none!important;width:100%!import
 @media(max-width:650px){.jr-enter{bottom:1%!important;padding:5px 10px!important;font-size:8px!important}}
 
 .jarvis-reference-dashboard .jr-worker.jarvis-nova-link{position:relative!important;left:auto!important;right:auto!important;bottom:auto!important;transform:none!important;display:flex!important}
+
+.jr-command-scene .jarvis-nova-link{position:absolute!important;z-index:9!important;right:2%!important;bottom:2%!important;left:auto!important;top:auto!important;padding:7px 10px!important;border:1px solid #b77aff!important;border-radius:12px!important;background:#180d28!important;color:#e5c7ff!important;font-size:10px!important}
+@media(max-width:650px){.jr-command-scene .jarvis-nova-link{right:2%!important;bottom:1%!important;padding:5px 7px!important;font-size:7px!important}}
 </style>
 </head>
 <body>
@@ -1084,7 +1087,7 @@ body:has(#homeView:not(.hidden)) main{max-width:none!important;width:100%!import
    <div class="jr-activity" id="jrActivityFeed"><div class="jr-empty">Hämtar senaste aktivitet…</div></div>
   </aside>
   <div class="jr-globe"><div class="jr-globe-grid"></div><div class="jr-globe-ring"></div><div class="jr-globe-title">JARVIS<small>TAR RODRET</small></div></div>
-  <div class="jr-console-floor"></div><button type="button" class="jarvis-open jr-enter" onclick="enterRoom('jarvis')">ÖPPNA JARVIS</button>
+  <div class="jr-console-floor"></div><button type="button" class="jarvis-open jr-enter" onclick="enterRoom('jarvis')">ÖPPNA JARVIS</button><button type="button" class="jarvis-nova-link" onclick="enterRoom('nova')">ÖPPNA NOVA ↗</button>
   <div class="jr-team">
    <button class="jr-worker nova jarvis-nova-link" onclick="enterRoom('nova')"><span class="jr-bot"><i></i></span><b>NOVA</b><small>Media & Video</small><em>● Arbetar...</em></button>
    <button class="jr-worker web" onclick="enterRoom('web')"><span class="jr-bot"><i></i></span><b>WEBMASTER</b><small>Webb & E-handel</small><em>● Redo</em></button>
