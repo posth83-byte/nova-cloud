@@ -802,6 +802,70 @@ header .sub{color:#d6a19a}
 @media(max-width:760px){.trade-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.trade-grid{grid-template-columns:1fr}.trade-view{padding:12px 9px 32px}.trade-metric{padding:12px}.trade-panel{padding:12px}}
 @media(max-width:360px){.trade-metrics{gap:7px}.trade-metric strong{font-size:16px}}
 
+
+/* JARVIS COMMAND CENTER 2.0 — holographic core + real app navigation */
+:root{--jarvis-orange:#ff7a32;--jarvis-amber:#ffbd75;--jarvis-red:#d93620}
+body{background:radial-gradient(ellipse at 50% -8%,#4a1b12 0%,transparent 42%),radial-gradient(ellipse at 95% 55%,#28110d66,transparent 38%),#050405;color:#fff1e8}
+body:before{background-image:linear-gradient(#ff74301a 1px,transparent 1px),linear-gradient(90deg,#ff74301a 1px,transparent 1px)}
+header{background:linear-gradient(180deg,#160806f5,#080505f2);border-bottom:1px solid #a8422d}
+header .logo{color:#ffad7b}header h1{color:#fff2e9;text-shadow:0 0 25px #ff5b2b}header .sub{color:#d9a18f}
+.top-status{border-color:#3e9c72;color:#8effc0;background:#07140d}
+.headquarters{border-color:#9c412d!important;background:radial-gradient(ellipse at 50% 42%,#66200e66,transparent 58%),linear-gradient(145deg,#160a08,#070405 80%)!important;box-shadow:0 0 48px #f54d2022,inset 0 0 65px #ff6b2515!important}
+.hq-caption{color:#ffb18e}
+.premium-office{background:radial-gradient(ellipse at 50% 40%,#4c170d 0%,#180908 55%,#070405 100%)!important;border-color:#a84930!important;box-shadow:0 24px 70px #000d,inset 0 0 85px #ff5b261c!important}
+.office-topline{color:#ffd7c3}
+.office-live{color:#8effc0}
+.jarvis-landing{background:radial-gradient(ellipse at 50% 48%,#ff4a1c26,transparent 44%),linear-gradient(180deg,#10070622,#08040455)}
+.jarvis-landing:before,.jarvis-landing:after{border-color:#ff8b4d77;box-shadow:0 0 30px #ff4a252c}
+.jarvis-core-wrap{width:clamp(170px,25vw,270px);filter:drop-shadow(0 0 20px #ff5a24)}
+.jarvis-energy{background:radial-gradient(circle at 48% 42%,#fffdf0 0 7%,#ffe4a0 13%,#ffb13e 28%,#ff5a20 48%,#9f180d 72%,#210507 100%);box-shadow:0 0 25px #fff1a0,0 0 65px #ff6a20,0 0 125px #f22b12}
+.jarvis-orbit{border-color:#ff8b5d}
+.jarvis-orbit.o2{border-color:#ffd0a3}
+.jarvis-platform{border-color:#ff7444;box-shadow:0 0 22px #ff4b24,0 0 58px #ff341c66,inset 0 0 25px #ff6b3466}
+.jarvis-name{text-shadow:0 0 24px #ff572e}
+.jarvis-wave i{background:#ffc08f;box-shadow:0 0 9px #ff532c}
+.jarvis-status-panel{border-color:#d45b3e88;background:#160906e8;color:#ffc1a8;box-shadow:0 8px 25px #0008;backdrop-filter:blur(8px)}
+.jarvis-status-panel b{color:#8effc0}
+.jarvis-open{border-color:#ff9a67;background:linear-gradient(90deg,#84200f,#e34c20);box-shadow:0 0 25px #ff4b2e66}
+.jarvis-hud{position:absolute;z-index:4;top:38%;width:21%;display:grid;gap:8px;text-align:left}
+.hud-left{left:2.5%}.hud-right{right:2.5%}
+.hud-label{padding:0 4px 5px;color:#ffad84;font-size:clamp(6px,.75vw,9px);font-weight:800;letter-spacing:2px;border-bottom:1px solid #ff8a5544}
+.jarvis-hud button{width:100%;padding:9px 8px;border:1px solid #a74732;border-radius:8px;background:linear-gradient(145deg,#29110cdd,#100807ed);color:#ffe8dc;text-align:left;font-size:clamp(6px,.72vw,9px);letter-spacing:.5px;box-shadow:0 6px 18px #0007;cursor:pointer}
+.jarvis-hud button b{display:inline-grid;place-items:center;width:19px;height:19px;margin-right:5px;border-radius:50%;background:#7d2819;color:#ffc09a}
+.jarvis-hud button span{display:block;padding:4px 0 0 25px;color:#d7a18d;font-size:clamp(5px,.62vw,8px)}
+.jarvis-hud button:active{transform:scale(.98);border-color:#ff9a67}
+.hq-name{color:#ffe8dc;letter-spacing:3px}
+.hq-desc{color:#cba99b}
+.hq-data span{color:#ffc09a}
+.team-room-shell{border-color:#a74732;background:radial-gradient(ellipse at 50% 0%,#63231666,transparent 62%),linear-gradient(145deg,#1c0d09,#090605 75%)}
+.team-room-shell .team-board{border-color:#a74732;background:#160b08ee}
+.team-room-shell .team-worker{border-color:#8f432e;background:linear-gradient(145deg,#32170f,#170b08)}
+.team-room-shell .team-worker strong{color:#ffe5d7}
+#activityPanel,.panel{border-color:#87412f;background:linear-gradient(145deg,#1b0e0a,#0b0706);box-shadow:0 12px 35px #0008}
+#activityPanel h3,.panel h3{color:#ffb18e}
+.section-label{color:#ff9b73}
+.home-jarvis-chat .chat-title{color:#ffb18e!important}
+@media(max-width:650px){
+ .jarvis-hud{top:auto;bottom:7%;width:27%;gap:5px}
+ .hud-left{left:2%}.hud-right{right:2%}
+ .hud-label{font-size:5px;letter-spacing:1px}
+ .jarvis-hud button{padding:6px 4px;font-size:5px;line-height:1.35}
+ .jarvis-hud button b{width:14px;height:14px;margin-right:2px;font-size:6px}
+ .jarvis-hud button span{padding:3px 0 0 0;font-size:5px}
+ .jarvis-status-panels{top:12%;left:2%;right:2%}
+ .jarvis-status-panel{width:27%;font-size:5px}
+ .jarvis-core-wrap{width:clamp(125px,39vw,185px);margin:0 auto}
+ .jarvis-kicker{margin:12px 0 2px;font-size:6px;letter-spacing:1px}
+ .jarvis-name{font-size:14px;letter-spacing:3px}
+ .jarvis-role{font-size:6px;letter-spacing:1px}
+ .jarvis-wave{height:18px;margin:5px 0 2px}
+ .jarvis-open{margin-top:5px;padding:8px 9px;font-size:7px;letter-spacing:1px}
+ .jarvis-listening{font-size:5px;letter-spacing:1px}
+ .jarvis-landing-hint{font-size:5px}
+ .jarvis-nova-link{bottom:1%;right:1%;font-size:6px}
+}
+@media(prefers-reduced-motion:reduce){.jarvis-orbit,.jarvis-energy,.jarvis-wave i{animation:none!important}}
+
 </style>
 </head>
 <body>
@@ -824,7 +888,17 @@ header .sub{color:#d6a19a}
      <div class="jarvis-status-panel">SYSTEM STATUS<b>ONLINE</b>CORE STABLE</div>
      <div class="jarvis-status-panel" style="text-align:right">COMMAND NETWORK<b>CONNECTED</b>AI HQ ACTIVE</div>
     </div>
-    <div class="jarvis-kicker">CHIEF AI COMMANDER · MAIN CONTROL</div>
+    <div class="jarvis-kicker">JARVIS AI COMMAND CENTER · CENTRAL COMMAND</div>
+    <div class="jarvis-hud hud-left">
+     <div class="hud-label">AI-TEAMET</div>
+     <button type="button" onclick="document.getElementById('teamRoomShell')?.scrollIntoView({behavior:'smooth'})"><b>01</b> TEAMÖVERSIKT <span>Öppna medarbetare ↗</span></button>
+     <button type="button" onclick="document.getElementById('activityPanel')?.scrollIntoView({behavior:'smooth'})"><b>02</b> LIVEAKTIVITET <span>Se senaste händelser ↗</span></button>
+    </div>
+    <div class="jarvis-hud hud-right">
+     <div class="hud-label">SYSTEM & PROJEKT</div>
+     <button type="button" onclick="document.getElementById('cloudStatus')?.scrollIntoView({behavior:'smooth'})"><b>03</b> SYSTEMSTATUS <span>Kontrollera anslutningar ↗</span></button>
+     <button type="button" onclick="document.getElementById('teamTask')?.scrollIntoView({behavior:'smooth'})"><b>04</b> PÅGÅENDE UPPDRAG <span>Visa teamets arbete ↗</span></button>
+    </div>
     <div class="jarvis-core-wrap" aria-hidden="true">
      <div class="jarvis-orbit"></div><div class="jarvis-orbit o2"></div><div class="jarvis-orbit o3"></div><div class="jarvis-orbit o4"></div>
      <div class="jarvis-energy"></div>
