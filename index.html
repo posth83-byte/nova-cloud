@@ -1039,6 +1039,9 @@ body:has(#homeView:not(.hidden)) main{max-width:none!important;width:100%!import
 #homeView> :not(.jarvis-reference-dashboard){display:none!important}
 @media(min-width:651px){.jarvis-reference-dashboard{height:100svh;min-height:100svh}}
 @media(max-width:650px){.jarvis-reference-dashboard{height:100svh;min-height:100svh}}
+
+.jr-enter{position:absolute!important;z-index:9!important;left:50%!important;bottom:2%!important;transform:translateX(-50%)!important;margin:0!important;padding:7px 15px!important;border:1px solid #ff7b32!important;border-radius:20px!important;background:#401608!important;color:#ffd2a3!important;font-size:10px!important;white-space:nowrap!important}
+@media(max-width:650px){.jr-enter{bottom:1%!important;padding:5px 10px!important;font-size:8px!important}}
 </style>
 </head>
 <body>
@@ -1079,7 +1082,7 @@ body:has(#homeView:not(.hidden)) main{max-width:none!important;width:100%!import
    <div class="jr-activity" id="jrActivityFeed"><div class="jr-empty">Hämtar senaste aktivitet…</div></div>
   </aside>
   <div class="jr-globe"><div class="jr-globe-grid"></div><div class="jr-globe-ring"></div><div class="jr-globe-title">JARVIS<small>TAR RODRET</small></div></div>
-  <div class="jr-console-floor"></div>
+  <div class="jr-console-floor"></div><button type="button" class="jarvis-open jr-enter" onclick="enterRoom('jarvis')">ÖPPNA JARVIS</button>
   <div class="jr-team">
    <button class="jr-worker nova" onclick="enterRoom('nova')"><span class="jr-bot"><i></i></span><b>NOVA</b><small>Media & Video</small><em>● Arbetar...</em></button>
    <button class="jr-worker web" onclick="enterRoom('web')"><span class="jr-bot"><i></i></span><b>WEBMASTER</b><small>Webb & E-handel</small><em>● Redo</em></button>
