@@ -1322,6 +1322,77 @@ body:has(#homeView:not(.hidden)) main{height:100svh;min-height:100svh;overflow:h
  .jr-trade-metrics b{font-size:9px}
 }
 
+
+/* JARVIS clean dashboard: no central orb, no robot figures, all key info at top */
+.jarvis-reference-dashboard{
+ height:auto!important;min-height:100svh!important;display:flex!important;flex-direction:column!important;
+ gap:12px!important;padding:12px!important;overflow:visible!important;
+ background:radial-gradient(ellipse at 50% 0%,#25140e 0,transparent 42%),linear-gradient(145deg,#090b0e,#030405 75%)!important
+}
+.jr-command-scene,.jr-bottom{display:none!important}
+.jr-overview-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:auto auto;gap:12px;min-height:0}
+.jr-overview-grid>.jr-trade-overview{grid-column:1/-1;min-height:0;padding:16px 18px;border-color:#a75b32;background:linear-gradient(110deg,#21130e,#100d0d 55%,#0a0c11);cursor:pointer}
+.jr-trade-head{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.jr-trade-head h3{flex:1;margin:0;color:#ffd0ae;font-size:13px;letter-spacing:1.2px}
+.jr-trade-head>button,.jr-trade-head button{border:1px solid #b66a40;border-radius:8px;background:#35190f;color:#ffd4b5;padding:9px 12px;font-size:10px;font-weight:700}
+.jr-trade-pill{font-size:9px;color:#b8eac5;border:1px solid #376447;border-radius:20px;padding:6px 9px}
+.jr-trade-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px;margin-top:13px}
+.jr-trade-metrics>div{padding:12px;border:1px solid #4d3428;border-radius:10px;background:#090b10}
+.jr-trade-metrics small,.jr-ops-metrics small{display:block;color:#b69a88;font-size:9px;letter-spacing:1px}
+.jr-trade-metrics b{display:block;margin-top:7px;color:#fff0e6;font-size:clamp(17px,2.4vw,25px);font-variant-numeric:tabular-nums}
+.jr-trade-metrics em{display:block;margin-top:4px;color:#c39b81;font-size:9px;font-style:normal}
+.jr-trade-foot{margin-top:10px;color:#c7aa98;font-size:10px}
+.jr-overview-grid>.jr-panel:not(.jr-trade-overview){min-height:175px;padding:14px;border:1px solid #65432f;border-radius:13px;background:linear-gradient(145deg,#171311,#090b0f)}
+.jr-ops-card h3,.jr-projects h3,.jr-activity-card h3{display:flex;justify-content:space-between;align-items:center;margin:0 0 12px;padding-bottom:9px;border-bottom:1px solid #493126;color:#ffd0ae;font-size:11px;letter-spacing:1px}
+.jr-ops-card h3 span{color:#8ce5a4;font-size:9px}
+.jr-ops-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+.jr-ops-metrics>div{padding:11px 8px;border:1px solid #44342c;border-radius:9px;background:#0a0c10}
+.jr-ops-metrics b{display:block;margin-top:7px;color:#fff0e6;font-size:22px}
+.jr-ops-links{display:flex;gap:7px;flex-wrap:wrap;margin-top:12px}
+.jr-ops-links button{flex:1;min-width:85px;padding:9px 7px;border:1px solid #71452f;border-radius:8px;background:#20130e;color:#ffd2b5;font-size:9px}
+.jr-ops-links button span{color:#ff9959}
+.jr-overview-grid .jr-project-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.jr-overview-grid .jr-project-grid button{min-height:57px;display:grid;grid-template-columns:30px 1fr;grid-template-rows:auto auto;text-align:left;align-items:center;padding:8px;border:1px solid #49362d;border-radius:9px;background:#0c0d11}
+.jr-overview-grid .jr-project-grid button b{grid-row:1/3;font-size:22px;color:#ff9959}
+.jr-overview-grid .jr-project-grid button strong{font-size:9px;color:#f5e1d5}
+.jr-overview-grid .jr-project-grid button small{font-size:8px;color:#91dba6}
+.jr-activity-card .jr-activity{display:grid;grid-template-columns:1fr 1fr;column-gap:12px}
+.jr-activity-card .jr-activity-row{font-size:9px;padding:8px 0}
+.jr-activity-card .jr-activity-footer{margin-top:8px;padding-top:8px;border-top:1px solid #493126;color:#b69a88;font-size:9px}
+.jr-activity-card .jr-activity-footer span{color:#ff9959;font-weight:800}
+body:has(#homeView:not(.hidden)){overflow-x:hidden!important;overflow-y:auto!important}
+body:has(#homeView:not(.hidden)) main{height:auto!important;min-height:100svh!important;overflow:visible!important}
+@media(max-width:650px){
+ .jarvis-reference-dashboard{min-height:100svh!important;padding:7px!important;gap:7px!important}
+ .jr-topbar{height:46px;min-height:46px;padding:3px 6px;gap:4px}
+ .jr-brand{min-width:72px}.jr-brand b{font-size:14px}.jr-brand small{font-size:5px}
+ .jr-nav{justify-content:center;gap:0}.jr-nav button{padding:7px 5px;font-size:9px}
+ .jr-live{padding:6px 5px}.jr-clock{min-width:39px}
+ .jr-overview-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+ .jr-overview-grid>.jr-trade-overview{padding:10px;grid-column:1/-1}
+ .jr-trade-head{gap:6px}.jr-trade-head h3{font-size:8px;letter-spacing:.5px}
+ .jr-trade-head>button,.jr-trade-head button{padding:6px 7px;font-size:7px}
+ .jr-trade-pill{font-size:7px;padding:4px 6px}
+ .jr-trade-metrics{gap:5px;margin-top:8px}
+ .jr-trade-metrics>div{padding:7px 5px}
+ .jr-trade-metrics small{font-size:6px;letter-spacing:.3px}
+ .jr-trade-metrics b{font-size:clamp(12px,3.8vw,17px);margin-top:4px}
+ .jr-trade-metrics em{font-size:6px;margin-top:3px}
+ .jr-trade-foot{font-size:7px;margin-top:7px}
+ .jr-overview-grid>.jr-panel:not(.jr-trade-overview){min-height:145px;padding:9px}
+ .jr-ops-card h3,.jr-projects h3,.jr-activity-card h3{font-size:8px;margin-bottom:8px;padding-bottom:6px}
+ .jr-ops-metrics{gap:4px}.jr-ops-metrics>div{padding:7px 4px}.jr-ops-metrics small{font-size:6px;letter-spacing:0}.jr-ops-metrics b{font-size:17px;margin-top:4px}
+ .jr-ops-links{gap:4px;margin-top:8px}.jr-ops-links button{min-width:0;padding:7px 4px;font-size:7px}
+ .jr-overview-grid .jr-project-grid{gap:5px}
+ .jr-overview-grid .jr-project-grid button{min-height:48px;grid-template-columns:23px 1fr;padding:6px 5px}
+ .jr-overview-grid .jr-project-grid button b{font-size:17px}
+ .jr-overview-grid .jr-project-grid button strong{font-size:7px}
+ .jr-overview-grid .jr-project-grid button small{font-size:6px}
+ .jr-activity-card .jr-activity{grid-template-columns:1fr}
+ .jr-activity-card .jr-activity-row{font-size:7px;padding:6px 0}
+ .jr-activity-card .jr-activity-row span{font-size:10px}
+ .jr-activity-card .jr-activity-row small{font-size:6px}
+}
 </style>
 </head>
 <body>
@@ -1346,33 +1417,8 @@ body:has(#homeView:not(.hidden)) main{height:100svh;min-height:100svh;overflow:h
   <div class="jr-live"><i></i> Alla system online <span>⚡</span></div>
   <div class="jr-clock"><b id="jrClock">--:--</b><small id="jrDate">--</small></div>
  </nav>
- <section class="jr-command-scene">
-  <div class="jr-window-glow"></div><div class="jr-horizon"></div>
-  <aside class="jr-side jr-left">
-   <h3>JARVIS HUVUDKONTROLL</h3>
-   <div class="jr-avatar"><svg viewBox="0 0 100 110"><path d="M50 5 78 17 89 43 82 75 50 103 18 75 11 43 22 17Z"/><path d="M27 33 37 19 63 19 73 33 69 60 50 76 31 60Z"/><path d="M29 43 43 47 50 43 57 47 71 43M35 64 50 71 65 64M50 20V39M19 48 30 55M81 48 70 55"/></svg></div>
-   <p class="jr-quote">”Teamet är online.<br/>Vad ska vi åstadkomma idag?”</p>
-   <div class="jr-metric"><span>◉ Aktiva uppdrag</span><b id="jrActiveCount">—</b></div>
-   <div class="jr-metric"><span>▣ I kö</span><b id="jrQueueCount">—</b></div>
-   <div class="jr-metric"><span>✓ Klart idag</span><b id="jrDoneCount">—</b></div>
-   <div class="jr-system"><span>Systemstatus</span><b id="jrSystemState">●</b><div class="jr-spark"><i></i></div></div>
-  </aside>
-  <aside class="jr-side jr-right">
-   <h3>SENASTE AKTIVITET <em>● LIVE</em></h3>
-   <div class="jr-activity" id="jrActivityFeed"><div class="jr-empty">Hämtar senaste aktivitet…</div></div>
-  </aside>
-  <div class="jr-globe"><div class="jr-globe-grid"></div><div class="jr-globe-ring"></div><div class="jr-globe-title">JARVIS<small>TAR RODRET</small></div></div>
-  <div class="jr-console-floor"></div><button type="button" class="jarvis-open jr-enter" onclick="enterRoom('jarvis')">ÖPPNA JARVIS</button><button type="button" class="jarvis-nova-link" onclick="enterRoom('nova')">ÖPPNA NOVA ↗</button>
-  <div class="jr-team">
-   <button class="jr-worker nova" onclick="enterRoom('nova')"><span class="jr-bot"><i></i></span><b>NOVA</b><small>Media & Video</small><em>● Arbetar...</em></button>
-   <button class="jr-worker web" onclick="enterRoom('web')"><span class="jr-bot"><i></i></span><b>WEBMASTER</b><small>Webb & E-handel</small><em>● Redo</em></button>
-   <button class="jr-worker jarvis" onclick="enterRoom('jarvis')"><span class="jr-bot"><i></i></span><b>JARVIS</b><small>Projektledning</small><em>● Aktiv</em></button>
-   <button class="jr-worker trade" onclick="openTradeRoom()"><span class="jr-bot"><i></i></span><b>TRADE AI</b><small>Trading & Analys</small><em>● Arbetar...</em></button>
-   <button class="jr-worker cj" onclick="document.getElementById('teamRoomShell')?.scrollIntoView({behavior:'smooth'})"><span class="jr-bot"><i></i></span><b>CJ DROPSHIPPING</b><small>Inköp & Leverantör</small><em>● Redo</em></button>
-  </div>
- </section>
- <section class="jr-bottom">
-  <article class="jr-panel jr-tasks jr-trade-overview" role="button" tabindex="0" onclick="openTradeRoom()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openTradeRoom()}">
+ <section class="jr-overview-grid" aria-label="JARVIS liveöversikt">
+  <article class="jr-panel jr-trade-overview" role="button" tabindex="0" onclick="openTradeRoom()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openTradeRoom()}">
    <div class="jr-trade-head"><h3>TRADE AI · KRAKEN LIVEÖVERSIKT</h3><span id="homeTradeStatus" class="jr-trade-pill">KONTROLLERAR</span><button type="button" onclick="event.stopPropagation();openTradeRoom()">ÖPPNA TRADE AI ↗</button></div>
    <div class="jr-trade-metrics">
     <div><small>HELA KONTOT</small><b id="homeTradeTotal">—</b><em id="homeTradeSek">Väntar på säker kontodata</em></div>
@@ -1382,13 +1428,26 @@ body:has(#homeView:not(.hidden)) main{height:100svh;min-height:100svh;overflow:h
    </div>
    <div class="jr-trade-foot" id="homeTradeFoot">Tryck för fullständig översikt med innehav, order, affärer, radar och riskkontroll.</div>
   </article>
-  <article class="jr-panel jr-projects"><h3>PROJEKTSTATUS <button onclick="document.getElementById('teamRoomShell')?.scrollIntoView({behavior:'smooth'})">Visa alla →</button></h3><div class="jr-project-grid">
+  <article class="jr-panel jr-ops-card">
+   <h3>JARVIS · DRIFTSTATUS <span id="jrSystemState">● ONLINE</span></h3>
+   <div class="jr-ops-metrics">
+    <div><small>AKTIVA UPPDRAG</small><b id="jrActiveCount">—</b></div>
+    <div><small>I KÖ</small><b id="jrQueueCount">—</b></div>
+    <div><small>KLART IDAG</small><b id="jrDoneCount">—</b></div>
+   </div>
+   <div class="jr-ops-links">
+    <button onclick="enterRoom('jarvis')">ÖPPNA JARVIS <span>↗</span></button>
+    <button onclick="enterRoom('nova')">ÖPPNA NOVA <span>↗</span></button>
+    <button onclick="enterRoom('web')">WEBMASTER <span>↗</span></button>
+   </div>
+  </article>
+  <article class="jr-panel jr-projects"><h3>PROJEKTSTATUS <button onclick="openTeamRoom()">Visa alla →</button></h3><div class="jr-project-grid">
    <button onclick="enterRoom('web')"><b>◎</b><strong>NEXORA</strong><small id="jrNexoraState">Kontrollerar</small></button>
    <button onclick="openTradeRoom()"><b>▥</b><strong>TRADE AI</strong><small id="jrTradeState">Kontrollerar</small></button>
    <button onclick="enterRoom('nova')"><b>▷</b><strong>NOVA</strong><small id="jrNovaState">Kontrollerar</small></button>
-   <button onclick="document.getElementById('teamRoomShell')?.scrollIntoView({behavior:'smooth'})"><b>☷</b><strong>SHOPPING LIST</strong><small id="jrShoppingState">Tillgänglig</small></button>
+   <button onclick="openTeamRoom()"><b>☷</b><strong>TEAM & LISTA</strong><small id="jrShoppingState">Tillgänglig</small></button>
   </div></article>
-  <article class="jr-panel jr-results"><h3>RESULTAT & DRIFT</h3><div class="jr-result-main"><b id="jrResultCount">—</b><span>Registrerade<br/>aktiviteter</span></div><div class="jr-result-bars"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><small>Aktivitetsloggen uppdateras löpande</small></article>
+  <article class="jr-panel jr-activity-card"><h3>SENASTE AKTIVITET <em>● LIVE</em></h3><div class="jr-activity" id="jrActivityFeed"><div class="jr-empty">Hämtar senaste aktivitet…</div></div><div class="jr-activity-footer"><span id="jrResultCount">—</span> registrerade aktiviteter</div></article>
  </section>
 </div>
  <div class="section-label">CENTRAL COMMAND / ÖVERSIKT</div>
