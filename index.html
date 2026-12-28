@@ -1277,6 +1277,51 @@ body:has(#homeView:not(.hidden)) main{height:100svh;min-height:100svh;overflow:h
  .jr-team{height:21%}
 }
 
+
+
+/* JARVIS FIRST SCREEN — Trade AI is a first-class live panel */
+.jr-bottom{grid-template-columns:1.35fr 1.05fr .85fr!important}
+.jr-trade-overview{cursor:pointer;min-width:0;display:flex;flex-direction:column;gap:6px;border-color:#a85a32;background:
+ radial-gradient(ellipse at 12% 0%,#ff7b321c,transparent 58%),
+ linear-gradient(145deg,#1b120e,#080b10);box-shadow:inset 0 1px #ffc08a22,0 8px 22px #0008}
+.jr-trade-overview:hover{border-color:#ff9a5c;box-shadow:0 0 20px #ff7b3233}
+.jr-trade-head{display:flex;align-items:center;justify-content:space-between;gap:6px;min-width:0}
+.jr-trade-head h3{margin:0!important;padding:0!important;border:0!important;white-space:nowrap}
+.jr-trade-head>button{padding:5px 8px;border:1px solid #a85a32;border-radius:7px;background:#35170d;color:#ffd2b2;font-size:8px;white-space:nowrap}
+.jr-trade-pill{padding:4px 7px;border:1px solid #75502f;border-radius:12px;color:#ffd19b;font-size:7px;white-space:nowrap}
+.jr-trade-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;flex:1}
+.jr-trade-metrics>div{min-width:0;padding:6px 7px;border:1px solid #493328;border-radius:8px;background:#090b0f}
+.jr-trade-metrics small{display:block;color:#b79c8a;font-size:7px;letter-spacing:.5px;white-space:nowrap}
+.jr-trade-metrics b{display:block;margin-top:3px;color:#ffe0c8;font-size:clamp(11px,1.2vw,17px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.jr-trade-metrics em{display:block;margin-top:2px;color:#a98d7c;font-size:7px;font-style:normal;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.jr-trade-foot{color:#c6a994;font-size:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.jr-trade-overview:focus-visible{outline:2px solid #ff9a5c;outline-offset:2px}
+@media(max-width:650px){
+ .jarvis-reference-dashboard{grid-template-rows:44px minmax(0,1fr) 190px!important}
+ .jr-bottom{height:190px!important;flex:0 0 190px!important;min-height:190px!important;max-height:190px!important;
+  display:grid!important;grid-template-columns:1fr 1fr!important;grid-template-rows:98px 86px!important;gap:5px!important}
+ .jr-tasks{display:flex!important;grid-column:1/-1!important;grid-row:1!important;min-height:0!important;padding:6px!important}
+ .jr-projects{grid-column:1!important;grid-row:2!important}
+ .jr-results{grid-column:2!important;grid-row:2!important}
+ .jr-trade-head{gap:4px}
+ .jr-trade-head h3{font-size:7px!important;letter-spacing:.35px!important}
+ .jr-trade-head>button{font-size:6px;padding:4px 5px}
+ .jr-trade-pill{font-size:5px;padding:3px 4px}
+ .jr-trade-metrics{gap:3px}
+ .jr-trade-metrics>div{padding:5px 4px;border-radius:6px}
+ .jr-trade-metrics small{font-size:5px;letter-spacing:0}
+ .jr-trade-metrics b{font-size:clamp(9px,2.7vw,12px);margin-top:3px}
+ .jr-trade-metrics em{font-size:5px}
+ .jr-trade-foot{font-size:6px}
+ .jr-project-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
+}
+@media(max-width:390px){
+ .jarvis-reference-dashboard{grid-template-rows:42px minmax(0,1fr) 190px!important}
+ .jr-trade-head h3{font-size:6px!important}
+ .jr-trade-head>button{font-size:5px;padding:4px}
+ .jr-trade-metrics b{font-size:9px}
+}
+
 </style>
 </head>
 <body>
@@ -1327,7 +1372,16 @@ body:has(#homeView:not(.hidden)) main{height:100svh;min-height:100svh;overflow:h
   </div>
  </section>
  <section class="jr-bottom">
-  <article class="jr-panel jr-tasks"><h3>AKTIVA UPPDRAG <button onclick="document.getElementById('teamTask')?.scrollIntoView({behavior:'smooth'})">Visa alla →</button></h3><div id="jrTaskFeed"><div class="jr-empty">Uppdragsstatus hämtas…</div></div></article>
+  <article class="jr-panel jr-tasks jr-trade-overview" role="button" tabindex="0" onclick="openTradeRoom()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openTradeRoom()}">
+   <div class="jr-trade-head"><h3>TRADE AI · KRAKEN LIVEÖVERSIKT</h3><span id="homeTradeStatus" class="jr-trade-pill">KONTROLLERAR</span><button type="button" onclick="event.stopPropagation();openTradeRoom()">ÖPPNA TRADE AI ↗</button></div>
+   <div class="jr-trade-metrics">
+    <div><small>HELA KONTOT</small><b id="homeTradeTotal">—</b><em id="homeTradeSek">Väntar på säker kontodata</em></div>
+    <div><small>TILLGÄNGLIGT</small><b id="homeTradeAvailable">—</b><em>Handelsbudget</em></div>
+    <div><small>INVESTERAT</small><b id="homeTradeInvested">—</b><em id="homeTradePositions">Innehav</em></div>
+    <div><small>RESULTAT</small><b id="homeTradePnl">—</b><em id="homeTradeBuySell">Köp / sälj</em></div>
+   </div>
+   <div class="jr-trade-foot" id="homeTradeFoot">Tryck för fullständig översikt med innehav, order, affärer, radar och riskkontroll.</div>
+  </article>
   <article class="jr-panel jr-projects"><h3>PROJEKTSTATUS <button onclick="document.getElementById('teamRoomShell')?.scrollIntoView({behavior:'smooth'})">Visa alla →</button></h3><div class="jr-project-grid">
    <button onclick="enterRoom('web')"><b>◎</b><strong>NEXORA</strong><small id="jrNexoraState">Kontrollerar</small></button>
    <button onclick="openTradeRoom()"><b>▥</b><strong>TRADE AI</strong><small id="jrTradeState">Kontrollerar</small></button>
@@ -4040,5 +4094,69 @@ document.addEventListener("visibilitychange",()=>{
  document.addEventListener("DOMContentLoaded",()=>{syncJrDashboard();tick();setInterval(()=>{syncJrDashboard();tick()},5000);});
 })();
 </script>
+
+<script>
+async function refreshHomeTradeSnapshot(){
+ const view=document.getElementById("homeView");
+ if(!view||view.classList.contains("hidden"))return;
+ const status=document.getElementById("homeTradeStatus");
+ const foot=document.getElementById("homeTradeFoot");
+ try{
+  const response=await fetch("/api/trading/live/dashboard",{cache:"no-store",credentials:"same-origin"});
+  if(response.status===401){
+   status.textContent="PRIVAT ÖVERSIKT LÅST";
+   status.style.color="#ffd19b";
+   document.getElementById("homeTradeTotal").textContent="LÅST";
+   document.getElementById("homeTradeSek").textContent="Kräver säker anslutning";
+   document.getElementById("homeTradeAvailable").textContent="—";
+   document.getElementById("homeTradeInvested").textContent="—";
+   document.getElementById("homeTradePositions").textContent="Inga privata data visas";
+   document.getElementById("homeTradePnl").textContent="—";
+   document.getElementById("homeTradeBuySell").textContent="Lås upp i Trade AI";
+   foot.textContent="Tryck här för att öppna och låsa upp den privata Kraken-översikten.";
+   return;
+  }
+  if(!response.ok)throw new Error("Kontodata ej tillgänglig");
+  const data=await response.json(),account=data.account||{},team=data.trade_ai||{},positions=team.positions||[];
+  const assets=Array.isArray(account.assets)?account.assets:[];
+  const sum=field=>assets.reduce((n,a)=>n+(Number(a?.[field])||0),0);
+  const reported=Number(account.total_value_eur);
+  const total=assets.length&&sum("value_eur")>0&&(!Number.isFinite(reported)||reported===0)?sum("value_eur"):(Number.isFinite(reported)?reported:sum("value_eur"));
+  const fx=Number(account.fx?.eur_sek)||11.2;
+  const totalSek=Number(account.total_value_sek)>0?Number(account.total_value_sek):sum("value_sek")||total*fx;
+  const invested=positions.reduce((n,p)=>n+(Number(p.quantity)||0)*(Number(p.price_eur)||0),0);
+  const available=Number(account.available_eur)||0;
+  const unrealized=positions.reduce((n,p)=>n+(Number(p.unrealized_pnl_sek)||0),0);
+  const perf=team.performance||{};
+  const realized=Number(perf.realized_pnl_sek_after_fees??team.realized_pnl_sek)||0;
+  const pnl=(unrealized+realized)/fx;
+  const buy=Boolean(team.buying_enabled??data.orders_enabled);
+  const sell=Boolean(team.selling_enabled??data.orders_enabled);
+  const orders=Boolean(data.orders_enabled??team.orders_enabled);
+  const stopped=Boolean(team.emergency_stop);
+  status.textContent=stopped?"NÖDSTOPP":orders?"LIVEORDER AKTIVA":"LIVEHANDEL PAUSAD";
+  status.style.color=stopped?"#ff9999":orders?"#91efb0":"#ffd19b";
+  document.getElementById("homeTradeTotal").textContent=total.toFixed(2)+" EUR";
+  document.getElementById("homeTradeSek").textContent=Math.round(totalSek).toLocaleString("sv-SE")+" kr totalt";
+  document.getElementById("homeTradeAvailable").textContent=available.toFixed(2)+" EUR";
+  document.getElementById("homeTradeInvested").textContent=invested.toFixed(2)+" EUR";
+  document.getElementById("homeTradePositions").textContent=positions.length+" aktiva innehav";
+  const pnlEl=document.getElementById("homeTradePnl");
+  pnlEl.textContent=(pnl>=0?"+":"")+pnl.toFixed(2)+" EUR";
+  pnlEl.style.color=pnl>=0?"#91efb0":"#ff9999";
+  document.getElementById("homeTradeBuySell").textContent="Köp "+(buy?"PÅ":"AV")+" · Sälj "+(sell?"PÅ":"AV");
+  foot.textContent="Uppdaterad "+new Date(data.updated_at||Date.now()).toLocaleTimeString("sv-SE",{hour:"2-digit",minute:"2-digit"})+" · Tryck för innehav, order, affärer, radar och riskkontroll.";
+ }catch(error){
+  status.textContent="KAN INTE HÄMTA DATA";
+  status.style.color="#ffbd86";
+  foot.textContent="Kontoöversikten kunde inte uppdateras just nu. Tryck för att öppna Trade AI.";
+ }
+}
+document.addEventListener("DOMContentLoaded",()=>{
+ refreshHomeTradeSnapshot();
+ setInterval(refreshHomeTradeSnapshot,60000);
+});
+</script>
+
 </body>
 </html>
