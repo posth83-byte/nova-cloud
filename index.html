@@ -893,6 +893,95 @@ header .logo{color:#ffad7b}header h1{color:#fff2e9;text-shadow:0 0 25px #ff5b2b}
 #jarvisView .room-content{border-color:#793b2d}
 @media(max-width:650px){#jarvisView .jarvis-command-stage{height:300px}.jarvis-room-core{width:155px}.jarvis-room-hud{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}.jarvis-room-hud button{padding:10px 8px}.jarvis-room-hud button span{font-size:9px}.jarvis-room-hud button small{font-size:8px}}
 
+
+
+/* JARVIS ONE-SCREEN COMMAND DECK — compact mobile-first home */
+@media (max-width: 650px) {
+  html, body { min-height:100%; }
+  header { padding:8px 10px 7px!important; }
+  header .logo { font-size:7px!important; letter-spacing:3px!important; }
+  header h1 { margin:4px 0 3px!important; font-size:20px!important; letter-spacing:3px!important; }
+  header .sub { font-size:6px!important; line-height:1.35; letter-spacing:1.4px!important; }
+  header .top-status { margin-top:6px!important; padding:5px 10px!important; font-size:8px!important; }
+  main { padding:6px 8px 8px!important; }
+  #homeView>.section-label:first-child { display:none!important; }
+  #homeView .headquarters {
+    height:calc(100svh - 112px)!important;
+    min-height:570px!important;
+    padding:8px!important;
+    border-radius:16px!important;
+    display:flex;
+    flex-direction:column;
+  }
+  #homeView .headquarters>.hq-caption {
+    flex:0 0 auto;
+    margin:1px 0 7px!important;
+    font-size:7px!important;
+    letter-spacing:2px!important;
+  }
+  #homeView .headquarters>.premium-office {
+    flex:1 1 auto;
+    min-height:0!important;
+    height:auto!important;
+    max-height:none!important;
+    aspect-ratio:auto!important;
+    border-radius:12px!important;
+  }
+  #homeView .headquarters>.premium-office .office-topline {
+    padding:8px 9px!important;
+    font-size:7px!important;
+  }
+  #homeView .headquarters>.premium-office .office-hint { display:none!important; }
+  #homeView .headquarters>.premium-office .jarvis-status-panels { top:10%!important; }
+  #homeView .headquarters>.premium-office .jarvis-kicker {
+    margin:10px 0 2px!important;
+    font-size:6px!important;
+    letter-spacing:1.2px!important;
+  }
+  #homeView .headquarters>.premium-office .jarvis-core-wrap {
+    width:clamp(145px,42vw,190px)!important;
+    margin:0 auto!important;
+  }
+  #homeView .headquarters>.premium-office .jarvis-platform {
+    width:66%!important;
+    height:38px!important;
+    margin:-9px auto 5px!important;
+  }
+  #homeView .headquarters>.premium-office .jarvis-name { font-size:14px!important; }
+  #homeView .headquarters>.premium-office .jarvis-role { margin-top:4px!important; }
+  #homeView .headquarters>.premium-office .jarvis-wave { height:16px!important; margin:4px 0 1px!important; }
+  #homeView .headquarters>.premium-office .jarvis-listening { font-size:5px!important; }
+  #homeView .headquarters>.premium-office .jarvis-open {
+    margin-top:5px!important;
+    padding:8px 10px!important;
+    font-size:7px!important;
+  }
+  #homeView .headquarters>.premium-office .jarvis-landing-hint { display:none!important; }
+  #homeView .headquarters>.premium-office .jarvis-hud {
+    bottom:5%!important;
+    width:27%!important;
+    gap:4px!important;
+  }
+  #homeView .headquarters>.premium-office .jarvis-hud button {
+    padding:6px 4px!important;
+    font-size:5px!important;
+  }
+  #homeView .headquarters>.premium-office .jarvis-hud button span { font-size:5px!important; }
+  #homeView .headquarters>.premium-office .jarvis-nova-link {
+    right:2%!important;
+    bottom:1.5%!important;
+    padding:6px 8px!important;
+    font-size:6px!important;
+  }
+  #homeView .headquarters> :not(.hq-caption):not(.premium-office) { display:none!important; }
+
+}
+@media (max-width:390px) {
+  #homeView .headquarters { height:calc(100svh - 104px)!important; }
+  #homeView .headquarters>.premium-office .jarvis-core-wrap { width:138px!important; }
+  #homeView .headquarters>.premium-office .jarvis-hud { width:26%!important; }
+  #homeView .headquarters>.premium-office .jarvis-hud button span { display:none!important; }
+}
 </style>
 </head>
 <body>
