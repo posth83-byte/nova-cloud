@@ -1051,6 +1051,75 @@ body:has(#homeView:not(.hidden)) main{max-width:none!important;width:100%!import
 /* Keep the existing collaboration and Trade AI room controls reachable below the dashboard */
 #homeView>#teamRoomShell{display:block!important}
 #homeView>#teamRoomShell .team-room-link{display:inline-flex!important}
+
+/* REFERENCE ROOM REFINEMENT — cinematic command bridge, not a row of robot figures */
+.jarvis-reference-dashboard{background:#030507}
+.jr-command-scene{
+ background:
+  radial-gradient(ellipse at 50% 34%,#9a351a38 0,transparent 34%),
+  radial-gradient(ellipse at 50% 100%,#e65a1c24 0,transparent 48%),
+  linear-gradient(180deg,#071322 0%,#101019 48%,#050609 100%);
+}
+.jr-window-glow{
+ inset:5% 13% 26%;
+ opacity:.7;
+ background:
+  radial-gradient(ellipse at 50% 100%,#ff7b32 0,transparent 44%),
+  linear-gradient(180deg,#06172b 0%,#173b55 42%,#9b482b 75%,#080d16 100%);
+ clip-path:polygon(10% 0,90% 0,100% 100%,0 100%);
+ box-shadow:inset 0 0 55px #4ba9e944,0 0 30px #ff5b1b22;
+}
+.jr-globe{
+ top:7%;
+ width:clamp(210px,25vw,360px);
+ background:radial-gradient(circle at 50% 43%,#fff0c1 0 3%,#ffb347 9%,#f35a18 22%,#8d260f 43%,#210c12 68%,transparent 73%);
+}
+.jr-team{left:8%;right:8%;height:39%;bottom:7%;gap:12px}
+.jr-worker{width:18%;padding-bottom:10px}
+.jr-worker.jarvis{width:20%;height:108%}
+.jr-bot{
+ width:clamp(62px,8vw,104px);height:clamp(62px,8vw,104px);min-height:0;
+ border:1px solid currentColor;border-radius:50%;clip-path:none;
+ background:radial-gradient(circle at 35% 28%,#ffffff55,#26313d 34%,#070b12 72%);
+ box-shadow:0 0 18px currentColor,inset 0 0 18px currentColor;
+}
+.jr-bot:before{left:18%;right:18%;top:18%;height:64%;border:1px solid currentColor;border-radius:50%;background:transparent;clip-path:none}
+.jr-bot:after{left:38%;right:38%;top:38%;height:24%;border-radius:50%;content:"";background:currentColor;box-shadow:0 0 15px currentColor}
+.jr-bot i{left:8%;right:8%;top:8%;height:84%;border:1px dashed currentColor;border-radius:50%;box-shadow:0 0 10px currentColor}
+.jr-worker.jarvis .jr-bot{width:clamp(76px,10vw,122px);height:clamp(76px,10vw,122px)}
+.jr-worker b{font-size:11px;letter-spacing:.7px}
+.jr-worker small{font-size:9px;color:#d7d1ca}
+.jr-worker em{font-size:8px}
+.jr-side{backdrop-filter:blur(12px);background:linear-gradient(145deg,rgba(15,13,16,.94),rgba(4,8,15,.9))}
+.jr-panel{backdrop-filter:blur(10px)}
+@media(max-width:650px){
+ .jarvis-reference-dashboard{padding:5px;gap:6px}
+ .jr-command-scene{border-radius:12px}
+ .jr-side{top:7px;width:31%;padding:7px}
+ .jr-left{left:6px}.jr-right{right:6px}
+ .jr-side h3{font-size:7px}
+ .jr-avatar{width:42px;height:42px}
+ .jr-quote{font-size:7px}
+ .jr-metric{font-size:7px}
+ .jr-globe{top:13%;width:clamp(150px,40vw,190px)}
+ .jr-globe-title{font-size:22px}
+ .jr-team{left:3%;right:3%;bottom:7%;height:34%;gap:3px}
+ .jr-worker{width:18%;padding-bottom:5px}
+ .jr-worker.jarvis{width:21%;height:100%}
+ .jr-bot{width:clamp(39px,12vw,54px);height:clamp(39px,12vw,54px)}
+ .jr-worker.jarvis .jr-bot{width:clamp(49px,14vw,62px);height:clamp(49px,14vw,62px)}
+ .jr-worker b{font-size:6px;letter-spacing:0}
+ .jr-worker small{font-size:5px}
+ .jr-worker em{font-size:5px}
+ .jr-console-floor{left:9%;right:9%;bottom:4%;height:18%}
+ .jr-bottom{flex-basis:23%;min-height:118px;max-height:150px}
+}
+@media(min-width:651px) and (max-width:1000px){
+ .jr-side{width:220px}
+ .jr-team{left:12%;right:12%}
+ .jr-globe{width:240px}
+}
+
 </style>
 </head>
 <body>
