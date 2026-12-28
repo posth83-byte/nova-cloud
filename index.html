@@ -986,7 +986,7 @@ header .logo{color:#ffad7b}header h1{color:#fff2e9;text-shadow:0 0 25px #ff5b2b}
 /* Reference-matched JARVIS command bridge */
 .jarvis-reference-dashboard{--jr-orange:#ff6b18;--jr-glow:#ff4d12;--jr-panel:rgba(8,10,16,.91);color:#f5eee8;background:#050609;min-height:calc(100svh - 88px);padding:10px 12px 12px;overflow:hidden;font-family:Inter,Arial,sans-serif}
 body:has(.jarvis-reference-dashboard){background:#050609}
-#homeView>.section-label,#homeView>.headquarters,#homeView>section:not(.jarvis-reference-dashboard){display:none!important}
+#homeView>.section-label,#homeView>.headquarters{display:none!important}
 #homeView{margin:0!important;padding:0!important}
 .jr-topbar{height:68px;display:flex;align-items:center;gap:18px;border:1px solid #71300f;border-radius:16px;padding:7px 14px;background:linear-gradient(90deg,#140a08,#08090d 52%,#130905);box-shadow:0 0 24px #ff5a171c}
 .jr-brand{display:flex;align-items:center;gap:10px;min-width:215px;color:#ff741f}.jr-brand-mark{font-size:38px;text-shadow:0 0 15px #ff5a17}.jr-brand b{display:block;font-size:27px;letter-spacing:2px}.jr-brand small{display:block;font-size:9px;letter-spacing:2px;color:#e3a17b}
@@ -1036,7 +1036,7 @@ body:has(.jarvis-reference-dashboard){background:#050609}
 /* Full-screen command deck replaces the old tall landing header */
 body:has(#homeView:not(.hidden))>header{display:none!important}
 body:has(#homeView:not(.hidden)) main{max-width:none!important;width:100%!important;margin:0!important;padding:0!important}
-#homeView> :not(.jarvis-reference-dashboard){display:none!important}
+
 @media(min-width:651px){.jarvis-reference-dashboard{height:100svh;min-height:100svh}}
 @media(max-width:650px){.jarvis-reference-dashboard{height:100svh;min-height:100svh}}
 
