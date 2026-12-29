@@ -70,8 +70,8 @@ def should_take_profit_exit(
     fee_rate: float,
     now,
     min_hold_minutes: float = 15.0,
-    min_profit_sek: float = 1.0,
-    min_profit_pct: float = 0.004,
+    min_profit_sek: float = 3.0,
+    min_profit_pct: float = 0.008,
     sell_price_buffer_pct: float = 0.005,
     trend_weakening: bool = False,
     trailing_drawdown_pct: float = 0.012,
@@ -127,10 +127,10 @@ def should_exit_on_confirmed_risk(
     max_loss_pct: float = 0.03,
     sell_price_buffer_pct: float = 0.005,
 ) -> bool:
-    """Allow a loss exit only for a material net drawdown plus confirmed bearish momentum.
+    """Exit when the conservative net loss reaches the hard risk limit.
 
-    A routine bearish candle/crossover is not enough to liquidate a position.
-    The threshold is evaluated after conservative sell-price buffer and fee.
+    Momentum may provide context, but must never be required once the net
+    loss threshold is reached. The threshold includes the sell buffer and fee.
     """
     try:
         quantity = float(position["quantity"])
@@ -146,7 +146,7 @@ def should_exit_on_confirmed_risk(
     values = (quantity, basis, bid, fx, fee, buffer, loss_limit)
     if any(not __import__("math").isfinite(value) for value in values):
         return False
-    if not momentum_confirmed or quantity <= 0 or basis <= 0 or bid <= 0 or fx <= 0:
+    if quantity <= 0 or basis <= 0 or bid <= 0 or fx <= 0:
         return False
     if not 0 <= fee < 1 or not 0 <= buffer < 1 or not 0 < loss_limit < 1:
         return False

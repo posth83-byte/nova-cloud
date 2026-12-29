@@ -406,7 +406,8 @@ def _open_order_matches_pair(
 
 
 def _sell_spread_allowed(
-    spread_pct: Decimal, *, profitable_exit: bool = False
+    spread_pct: Decimal, *, profitable_exit: bool = False,
+    hard_risk_exit: bool = False,
 ) -> bool:
     """A fee- and buffer-checked profit exit may use the live bid despite a wider spread.
 
@@ -414,7 +415,7 @@ def _sell_spread_allowed(
     penalty to realize a loss unless the position is already beyond its hard risk limit.
     All exits still use the bounded IOC price collar and Kraken minimum checks.
     """
-    if profitable_exit:
+    if profitable_exit or hard_risk_exit:
         return spread_pct <= MAX_PROFIT_EXIT_SPREAD_PCT
     return spread_pct <= MAX_SELL_SPREAD_PCT
 
@@ -450,9 +451,9 @@ def _position_exit_diagnostic(
             * (Decimal("1") - fee)
         )
         net_pnl_sek = conservative_net_sek - cost_sek
-        target_sek = max(Decimal("1.00"), cost_sek * Decimal("0.004"))
+        target_sek = max(Decimal("3.00"), cost_sek * Decimal("0.008"))
         spread_ok = _sell_spread_allowed(
-            spread, profitable_exit=take_profit_exit
+            spread, profitable_exit=take_profit_exit, hard_risk_exit=risk_exit
         )
         if take_profit_exit:
             decision = "take_profit_ready" if spread_ok else "take_profit_waiting_for_spread"
@@ -1433,8 +1434,8 @@ def run_live_tick() -> dict[str, Any]:
                 fee_rate=float(risk.get("fee_rate") or 0.004),
                 now=now,
                 min_hold_minutes=15.0,
-                min_profit_sek=1.0,
-                min_profit_pct=0.004,
+                min_profit_sek=3.0,
+                min_profit_pct=0.008,
                 sell_price_buffer_pct=float(SELL_IOC_PRICE_BUFFER),
                 trend_weakening=bool(cross_down or momentum_exit),
                 trailing_drawdown_pct=profit_trailing_drawdown_pct(candles),
@@ -1673,7 +1674,9 @@ def run_live_tick() -> dict[str, Any]:
                     continue
                 lot_decimals = int(market.get("lot_decimals") or 8)
                 qty = qty.quantize(Decimal(1).scaleb(-lot_decimals), rounding=ROUND_DOWN)
-                if not _sell_spread_allowed(spread, profitable_exit=take_profit_exit):
+                if not _sell_spread_allowed(
+                    spread, profitable_exit=take_profit_exit, hard_risk_exit=risk_exit
+                ):
                     actions.append({
                         "symbol": symbol, "side": side,
                         "result": "sell_waiting_for_better_spread",
