@@ -71,9 +71,8 @@ def test_15_minute_exit_accepts_smaller_net_profit_after_all_costs():
     from datetime import datetime, timedelta, timezone
 
     now = datetime.now(timezone.utc)
-    # Conservative net proceeds are 1005 SEK: above the 0.4% target
-    # (1004 SEK), but below the former 1% target (1010 SEK).
-    target_net_sek = 1005.0
+    # Conservative net proceeds exceed the 0.8% target on 1,000 SEK basis.
+    target_net_sek = 1010.0
     bid = target_net_sek / (100 * 11.0 * (1.0 - 0.005) * (1.0 - 0.004))
     position = {
         "opened_at": (now - timedelta(minutes=16)).isoformat(),
@@ -105,7 +104,7 @@ def test_15_minute_exit_does_not_force_a_loss_or_sell_too_early():
     )
 
 
-def test_loss_exit_requires_material_net_drawdown_and_confirmed_momentum():
+def test_loss_exit_triggers_at_material_net_drawdown_without_momentum_gate():
     from datetime import datetime, timezone
     from trading.intraday_intelligence import should_exit_on_confirmed_risk
 
@@ -120,14 +119,9 @@ def test_loss_exit_requires_material_net_drawdown_and_confirmed_momentum():
     assert not should_exit_on_confirmed_risk(
         position, momentum_confirmed=True, **common
     )
-    # A deep net loss is still not sold on a single weak crossover.
-    assert not should_exit_on_confirmed_risk(
-        position, momentum_confirmed=False,
-        bid_eur=8.5, eur_sek=11.0, fee_rate=0.004, max_loss_pct=0.03,
-    )
-    # Deep loss plus confirmed bearish momentum permits a risk exit.
+    # The hard loss limit is sufficient even without momentum confirmation.
     assert should_exit_on_confirmed_risk(
-        position, momentum_confirmed=True,
+        position, momentum_confirmed=False,
         bid_eur=8.5, eur_sek=11.0, fee_rate=0.004, max_loss_pct=0.03,
     )
 
