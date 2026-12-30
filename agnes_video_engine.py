@@ -12,6 +12,7 @@ import uuid
 import urllib.request
 import urllib.error
 from pathlib import Path
+from threading import Lock
 from typing import List, Optional
 
 import edge_tts
@@ -29,6 +30,7 @@ API_KEY = os.getenv("AGNES_API_KEY", "").strip()
 VOICE = os.getenv("NOVA_TTS_VOICE", "sv-SE-MattiasNeural")
 JOBS = {}
 LAST_CREATE_AT = 0.0
+CREATE_LOCK = Lock()
 
 
 class Scene(BaseModel):
@@ -38,7 +40,7 @@ class Scene(BaseModel):
 
 class FreeShortRequest(BaseModel):
     title: str = Field(min_length=2, max_length=100)
-    scenes: List[Scene] = Field(min_items=2, max_items=5)
+    scenes: List[Scene] = Field(min_length=2, max_length=5)
     narration: Optional[str] = Field(default=None, max_length=6000)
     visual_style: str = Field(
         default="cinematic high-end 3D animated family short film, expressive natural acting, detailed tactile materials, soft volumetric lighting, nuanced facial animation, film-quality depth of field",
@@ -126,7 +128,7 @@ def _srt_time(seconds: float) -> str:
 
 
 def _write_srt(text: str, duration: float, path: Path):
-    sentences = [x.strip() for x in re.split(r"(?<=[.!?])\\s+", text) if x.strip()]
+    sentences = [x.strip() for x in re.split(r"(?<=[.!?])\s+", text) if x.strip()]
     if not sentences:
         return
     total = sum(max(1, len(x)) for x in sentences)
@@ -173,8 +175,17 @@ def _run_job(job_id: str, request: FreeShortRequest):
                 "aspect_ratio": "9:16",
                 "n": 1,
             }
-            created = _api_request("/v1/videos", method="POST", payload=payload)
-            LAST_CREATE_AT = time.time()
+            # Serialize video creation across jobs to respect the free RPM limit.
+            with CREATE_LOCK:
+                wait = max(0.0, 61.0 - (time.time() - LAST_CREATE_AT))
+                if wait:
+                    JOBS[job_id].update({
+                        "phase": f"Väntar på gratis API-gräns före scen {index}/{total_scenes}",
+                        "progress": int((index - 1) / total_scenes * 65),
+                    })
+                    time.sleep(wait)
+                created = _api_request("/v1/videos", method="POST", payload=payload)
+                LAST_CREATE_AT = time.time()
             video_id = created.get("video_id") or created.get("id") or created.get("task_id")
             if not video_id:
                 raise RuntimeError("Agnes API returnerade inget video-ID.")
