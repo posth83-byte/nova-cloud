@@ -143,13 +143,25 @@ def create_cinematic_shot_plan(request: CinematicPlanRequest):
     ]
     total = sum(item["seconds"] for item in shot_specs)
     scale = request.duration_seconds / total
+    scaled = [item["seconds"] * scale for item in shot_specs]
+    allocated = [max(3, int(value)) for value in scaled]
+    while sum(allocated) > request.duration_seconds:
+        candidates = [i for i, value in enumerate(allocated) if value > 3]
+        if not candidates:
+            break
+        index_to_reduce = max(candidates, key=lambda i: allocated[i] - scaled[i])
+        allocated[index_to_reduce] -= 1
+    while sum(allocated) < request.duration_seconds:
+        index_to_increase = max(range(len(scaled)), key=lambda i: scaled[i] - allocated[i])
+        allocated[index_to_increase] += 1
+        scaled[index_to_increase] = allocated[index_to_increase]
     continuity = (
         "Keep the same main subject identity, wardrobe, props, location, weather, "
         "time of day and color palette across every shot. This is one coherent film."
     )
     shots = []
     for index, spec in enumerate(shot_specs, 1):
-        seconds = max(3, round(spec["seconds"] * scale))
+        seconds = allocated[index - 1]
         shots.append({
             "shot": index,
             "beat": spec["beat"],
@@ -214,7 +226,7 @@ def cinematic_video_preflight(job_id: str):
     duration = int(hours) * 3600 + int(minutes) * 60 + float(seconds)
     codec, width, height = video_match.groups()
     width, height = int(width), int(height)
-    vertical = height > width
+    vertical = height > width and abs((width / height) - (9 / 16)) <= 0.04
     checks = {
         "file_exists": True,
         "file_size_over_10kb": path.stat().st_size >= 10_000,
