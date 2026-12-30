@@ -150,14 +150,6 @@ def _run_job(job_id: str, request: FreeShortRequest):
         scene_files = []
         total_scenes = len(request.scenes)
         for index, scene in enumerate(request.scenes, 1):
-            # Agnes documents one executable free/default video request per minute.
-            wait = max(0.0, 61.0 - (time.time() - LAST_CREATE_AT))
-            if wait:
-                JOBS[job_id].update({
-                    "phase": f"Väntar på gratis API-gräns före scen {index}/{total_scenes}",
-                    "progress": int((index - 1) / total_scenes * 65),
-                })
-                time.sleep(wait)
             prompt = (
                 f"{request.visual_style}. Story: {request.title}. "
                 f"Scene {index} of {total_scenes}. {scene.prompt}. "
