@@ -213,7 +213,7 @@ def cinematic_video_preflight(job_id: str):
     )
     details = result.stderr or ""
     duration_match = re.search(r"Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)", details)
-    video_match = re.search(r"Video:\s*[^,]+,\s*(\w+),\s*(\d+)x(\d+)", details)
+    video_match = re.search(r"Video:\s*([^,]+),.*?(\d{2,5})x(\d{2,5})", details, re.DOTALL)
     audio_present = bool(re.search(r"Stream #\S+.*Audio:", details))
     if not duration_match or not video_match:
         return {
