@@ -35,6 +35,7 @@ from kling_engine import router as kling_router
 from video_team_engine import router as video_team_router
 from video_creator_engine import router as video_creator_router
 from video_cinematic_engine import router as video_cinematic_router
+from agnes_video_engine import router as agnes_video_router
 from trading.api import router as trading_router
 from cj_dropshipping import router as cj_router
 from nexora_admin import router as nexora_admin_router
@@ -71,6 +72,7 @@ app.include_router(kling_router)
 app.include_router(video_team_router)
 app.include_router(video_creator_router)
 app.include_router(video_cinematic_router)
+app.include_router(agnes_video_router)
 app.include_router(trading_router)
 app.include_router(cj_router)
 app.include_router(nexora_admin_router)
