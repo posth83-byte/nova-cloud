@@ -578,11 +578,11 @@ try {
 
         if (route === "/") {
           // Navigate through the real home-screen control instead of force-opening the studio.
-          await page.locator('#homeView .jr-ops-links button[onclick*="enterRoom(\\'nova\\')"]').click();
+          await page.locator("#homeView .jr-ops-links button").filter({ hasText: "ÖPPNA NOVA" }).click();
           const novaOpened = await page.waitForFunction(() => !document.querySelector("#novaView")?.classList.contains("hidden"), null, { timeout: 5000 }).then(() => true).catch(() => false);
           if (!novaOpened) {
             const navigationDebug = await page.evaluate(() => {
-              const button = document.querySelector('#homeView .jr-ops-links button[onclick*="enterRoom(\\'nova\\')"]');
+              const button = document.querySelector("#homeView .jr-ops-links button:nth-child(2)");
               const rect = button?.getBoundingClientRect();
               const hit = rect ? document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2) : null;
               const view = document.querySelector("#novaView");
