@@ -7,6 +7,9 @@ are configured, while keeping paid generation disabled unless explicitly enabled
 import os
 import re
 import subprocess
+import json
+import urllib.error
+import urllib.request
 from pathlib import Path
 from typing import List, Optional
 
@@ -23,6 +26,36 @@ TEAM_EDIT_DIR = Path("/tmp/nova_team_edits")
 RUNWAY_KEY_PRESENT = bool(os.getenv("RUNWAYML_API_SECRET", "").strip())
 KLING_KEY_PRESENT = bool(os.getenv("KLING_API_KEY", "").strip())
 KLING_ACCESS_PRESENT = bool(os.getenv("JARVIS_KLING_ACCESS_TOKEN", "").strip())
+RUNWAY_API_KEY = os.getenv("RUNWAYML_API_SECRET", "").strip()
+RUNWAY_API_BASE = "https://api.dev.runwayml.com/v1"
+
+
+def _runway_readonly_diagnostic():
+    """Validate the Runway API key and read its balance without creating a task."""
+    if not RUNWAY_API_KEY:
+        return {"status": "not_configured", "credit_balance": None}
+    request = urllib.request.Request(
+        RUNWAY_API_BASE + "/organization",
+        headers={
+            "Authorization": f"Bearer {RUNWAY_API_KEY}",
+            "X-Runway-Version": "2024-11-06",
+            "Accept": "application/json",
+        },
+        method="GET",
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=12) as response:
+            data = json.loads(response.read().decode("utf-8") or "{}")
+        balance = data.get("creditBalance")
+        return {
+            "status": "authenticated" if balance is not None else "response_unrecognized",
+            "credit_balance": balance if isinstance(balance, (int, float)) else None,
+        }
+    except urllib.error.HTTPError as error:
+        status = "unauthorized" if error.code in (401, 403) else "provider_error"
+        return {"status": status, "http_status": error.code, "credit_balance": None}
+    except (urllib.error.URLError, TimeoutError, ValueError):
+        return {"status": "unavailable", "credit_balance": None}
 
 
 class CinematicPlanRequest(BaseModel):
@@ -55,13 +88,14 @@ def _shot_prompt(topic: str, shot: dict, style: str, continuity: str) -> str:
 @router.get("/api/video/cinematic/status")
 def cinematic_provider_status():
     enabled = paid_video_engines_enabled()
+    runway_diagnostic = _runway_readonly_diagnostic()
     providers = {
         "runway": {
             "configured": RUNWAY_KEY_PRESENT,
+            "api_check": runway_diagnostic,
             "enabled": enabled and RUNWAY_KEY_PRESENT,
-            "can_generate": enabled and RUNWAY_KEY_PRESENT,
-            "credit_balance_checked": False,
-            "note": "Kreditbalans kontrolleras först vid en uttrycklig genereringsbegäran."
+            "can_generate": enabled and RUNWAY_KEY_PRESENT and runway_diagnostic["status"] == "authenticated",
+            "note": "API-nyckel och saldo kontrolleras med en kostnadsfri läsning. Ingen video skapas."
         },
         "kling": {
             "configured": KLING_KEY_PRESENT and KLING_ACCESS_PRESENT,
@@ -86,6 +120,7 @@ def cinematic_provider_status():
         },
         "safety": {
             "credits_spent_by_status_check": False,
+            "provider_balance_check_is_read_only": True,
             "automatic_public_upload": False
         }
     }
