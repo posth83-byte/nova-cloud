@@ -1,0 +1,239 @@
+"""Cinematic Shorts planning and preflight checks for NOVA/JARVIS.
+
+This module deliberately does not spend provider credits or publish content.
+It creates shot-level production briefs and reports which generation providers
+are configured, while keeping paid generation disabled unless explicitly enabled.
+"""
+import os
+import re
+import subprocess
+from pathlib import Path
+from typing import List, Optional
+
+import imageio_ffmpeg
+from fastapi import APIRouter, HTTPException
+from pydantic import BaseModel, Field
+
+from video_cost_guard import paid_video_engines_enabled
+
+router = APIRouter()
+OUTPUT_DIR = Path(os.getenv("NOVA_VIDEO_OUTPUT_DIR", "/tmp/nova_team_created"))
+RUNWAY_KEY_PRESENT = bool(os.getenv("RUNWAYML_API_SECRET", "").strip())
+KLING_KEY_PRESENT = bool(os.getenv("KLING_API_KEY", "").strip())
+KLING_ACCESS_PRESENT = bool(os.getenv("JARVIS_KLING_ACCESS_TOKEN", "").strip())
+
+
+class CinematicPlanRequest(BaseModel):
+    topic: str = Field(min_length=3, max_length=220)
+    audience: str = Field(default="bred svensk YouTube Shorts-publik", max_length=120)
+    language: str = Field(default="sv-SE", max_length=12)
+    duration_seconds: int = Field(default=30, ge=15, le=60)
+    visual_style: str = Field(
+        default="cinematic photorealism, grounded documentary realism, premium streaming-series cinematography",
+        max_length=240,
+    )
+
+
+def _clean(value: str, limit: int = 220) -> str:
+    return re.sub(r"\s+", " ", str(value or "")).strip()[:limit]
+
+
+def _shot_prompt(topic: str, shot: dict, style: str, continuity: str) -> str:
+    return (
+        f"{style}. Subject and action: {shot['visual']}. "
+        f"Story context: {topic}. Camera: {shot['camera']}. "
+        f"Lighting: {shot['lighting']}. Composition: vertical 9:16, "
+        f"subject clearly framed in the central safe area. "
+        f"Continuity: {continuity}. Natural physics, realistic human movement, "
+        "subtle environmental motion, physically plausible details, high-end color grading. "
+        "No text, no subtitles, no logos, no watermarks, no UI, no montage, no slideshow."
+    )
+
+
+@router.get("/api/video/cinematic/status")
+def cinematic_provider_status():
+    enabled = paid_video_engines_enabled()
+    providers = {
+        "runway": {
+            "configured": RUNWAY_KEY_PRESENT,
+            "enabled": enabled and RUNWAY_KEY_PRESENT,
+            "can_generate": enabled and RUNWAY_KEY_PRESENT,
+            "credit_balance_checked": False,
+            "note": "Kreditbalans kontrolleras först vid en uttrycklig genereringsbegäran."
+        },
+        "kling": {
+            "configured": KLING_KEY_PRESENT and KLING_ACCESS_PRESENT,
+            "enabled": enabled and KLING_KEY_PRESENT and KLING_ACCESS_PRESENT,
+            "can_generate": enabled and KLING_KEY_PRESENT and KLING_ACCESS_PRESENT,
+            "note": "Både API-nyckel och JARVIS-åtkomsttoken krävs."
+        },
+    }
+    return {
+        "status": "ready_for_planning",
+        "paid_generation_enabled": enabled,
+        "providers": providers,
+        "free_renderer": {
+            "available": True,
+            "type": "procedural graphics and stock stills",
+            "photorealistic_text_to_video": False
+        },
+        "publishing": {
+            "youtube_oauth_configured": bool(os.getenv("YOUTUBE_CLIENT_ID", "").strip()
+                                             and os.getenv("YOUTUBE_CLIENT_SECRET", "").strip()),
+            "public_autopublish_enabled": False
+        },
+        "safety": {
+            "credits_spent_by_status_check": False,
+            "automatic_public_upload": False
+        }
+    }
+
+
+@router.post("/api/video/cinematic/plan")
+def create_cinematic_shot_plan(request: CinematicPlanRequest):
+    topic = _clean(request.topic)
+    audience = _clean(request.audience, 120)
+    style = _clean(request.visual_style, 240)
+    if len(topic) < 3:
+        raise HTTPException(400, "Ämnet behöver vara minst tre tecken.")
+
+    # A concise, hook-first narrative structure. The prompts are shot-specific,
+    # not a list of title cards or static slideshow instructions.
+    shot_specs = [
+        {
+            "beat": "hook",
+            "seconds": 3,
+            "visual": f"an immediately intriguing, visually striking moment connected to {topic}; show the consequence before explaining the cause",
+            "camera": "start on a close detail, then a controlled fast push-in; one continuous take",
+            "lighting": "strong motivated practical light with rich shadows and natural highlights",
+            "narration_intent": "Öppna med en konkret överraskning eller fråga som väcker nyfikenhet."
+        },
+        {
+            "beat": "establish",
+            "seconds": 5,
+            "visual": f"wide establishing view of the real-world setting where {topic} takes place, with believable environmental details",
+            "camera": "slow cinematic dolly or stabilized tracking move, clear depth between foreground and background",
+            "lighting": "natural location lighting, atmospheric depth, consistent time of day",
+            "narration_intent": "Ge tittaren precis tillräckligt med sammanhang."
+        },
+        {
+            "beat": "detail",
+            "seconds": 5,
+            "visual": f"close-up of the most important physical detail or action that makes {topic} understandable",
+            "camera": "macro or tight close-up, shallow depth of field, deliberate rack focus",
+            "lighting": "soft directional key light, realistic reflections and texture",
+            "narration_intent": "Visa den viktigaste detaljen i stället för att bara berätta."
+        },
+        {
+            "beat": "reveal",
+            "seconds": 6,
+            "visual": f"a clear visual reveal or surprising development related to {topic}, shown as a continuous believable event",
+            "camera": "measured orbit or lateral tracking shot that reveals new information",
+            "lighting": "cinematic contrast while preserving natural skin tones and material colors",
+            "narration_intent": "Leverera videons största aha-ögonblick."
+        },
+        {
+            "beat": "payoff",
+            "seconds": 6,
+            "visual": f"a satisfying final image that resolves the central question about {topic} and feels like the end of a short film",
+            "camera": "slow pull-back or composed locked-off final shot, no abrupt transition",
+            "lighting": "cohesive final grade matching all previous shots",
+            "narration_intent": "Avsluta med en tydlig poäng och en naturlig anledning att kommentera eller följa."
+        },
+    ]
+    total = sum(item["seconds"] for item in shot_specs)
+    scale = request.duration_seconds / total
+    continuity = (
+        "Keep the same main subject identity, wardrobe, props, location, weather, "
+        "time of day and color palette across every shot. This is one coherent film."
+    )
+    shots = []
+    for index, spec in enumerate(shot_specs, 1):
+        seconds = max(3, round(spec["seconds"] * scale))
+        shots.append({
+            "shot": index,
+            "beat": spec["beat"],
+            "duration_seconds": seconds,
+            "visual_prompt": _shot_prompt(topic, spec, style, continuity),
+            "camera_direction": spec["camera"],
+            "narration_intent": spec["narration_intent"]
+        })
+
+    return {
+        "status": "plan_created",
+        "topic": topic,
+        "audience": audience,
+        "language": request.language,
+        "format": "9:16",
+        "target_duration_seconds": request.duration_seconds,
+        "visual_style_lock": style,
+        "continuity_lock": continuity,
+        "shots": shots,
+        "global_negative_prompt": (
+            "cartoon, vector art, flat illustration, slideshow, static poster, "
+            "template graphics, text overlay, misspelled text, extra fingers, "
+            "warped faces, flicker, jitter, inconsistent character, changing clothes, "
+            "unmotivated camera movement, plastic skin, oversharpening, watermark, logo"
+        ),
+        "narration_brief": (
+            f"Write a natural {request.language} voiceover for {audience}. "
+            "Hook in the first 1.5 seconds, short spoken sentences, concrete language, "
+            "no fabricated facts. Match narration to the five shot beats."
+        ),
+        "production_note": (
+            "This is a shot plan, not a rendered video. Generate each shot with the "
+            "same visual reference/seed where supported, then assemble, mix audio, "
+            "caption and inspect the complete cut before publishing."
+        )
+    }
+
+
+@router.get("/api/video/cinematic/qa/{job_id}")
+def cinematic_video_preflight(job_id: str):
+    if not re.fullmatch(r"[a-f0-9]{12}", job_id):
+        raise HTTPException(400, "Ogiltigt jobb-ID.")
+    path = OUTPUT_DIR / job_id / "jarvis_original.mp4"
+    if not path.is_file():
+        raise HTTPException(404, "Videofilen finns inte lokalt för teknisk kontroll.")
+    result = subprocess.run(
+        [imageio_ffmpeg.get_ffmpeg_exe(), "-i", str(path), "-f", "null", "-"],
+        stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=90
+    )
+    details = result.stderr or ""
+    duration_match = re.search(r"Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)", details)
+    video_match = re.search(r"Video:\s*[^,]+,\s*(\w+),\s*(\d+)x(\d+)", details)
+    audio_present = bool(re.search(r"Stream #\S+.*Audio:", details))
+    if not duration_match or not video_match:
+        return {
+            "status": "rejected",
+            "job_id": job_id,
+            "technical_pass": False,
+            "reason": "FFmpeg kunde inte verifiera en komplett video- och ljudström."
+        }
+    hours, minutes, seconds = duration_match.groups()
+    duration = int(hours) * 3600 + int(minutes) * 60 + float(seconds)
+    codec, width, height = video_match.groups()
+    width, height = int(width), int(height)
+    vertical = height > width
+    checks = {
+        "file_exists": True,
+        "file_size_over_10kb": path.stat().st_size >= 10_000,
+        "vertical_9_16": vertical,
+        "minimum_720px_height": height >= 720,
+        "duration_15_to_60_seconds": 15 <= duration <= 60,
+        "audio_stream_present": audio_present,
+    }
+    technical_pass = all(checks.values())
+    return {
+        "status": "technical_pass_visual_review_required" if technical_pass else "rejected",
+        "job_id": job_id,
+        "technical_pass": technical_pass,
+        "checks": checks,
+        "duration_seconds": round(duration, 2),
+        "resolution": f"{width}x{height}",
+        "video_codec": codec,
+        "audio_present": audio_present,
+        "file_size_bytes": path.stat().st_size,
+        "visual_review_required": True,
+        "note": "Teknisk kontroll kan inte avgöra om scenerna är filmiska, sammanhängande eller visuellt övertygande. Mänsklig/bildbaserad kvalitetsgranskning krävs."
+    }
