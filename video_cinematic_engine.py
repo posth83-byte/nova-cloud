@@ -18,6 +18,8 @@ from video_cost_guard import paid_video_engines_enabled
 
 router = APIRouter()
 OUTPUT_DIR = Path(os.getenv("NOVA_VIDEO_OUTPUT_DIR", "/tmp/nova_team_created"))
+RUNWAY_OUTPUT_DIR = Path(os.getenv("NOVA_RUNWAY_VIDEO_DIR", "/tmp/nova_runway_videos"))
+TEAM_EDIT_DIR = Path("/tmp/nova_team_edits")
 RUNWAY_KEY_PRESENT = bool(os.getenv("RUNWAYML_API_SECRET", "").strip())
 KLING_KEY_PRESENT = bool(os.getenv("KLING_API_KEY", "").strip())
 KLING_ACCESS_PRESENT = bool(os.getenv("JARVIS_KLING_ACCESS_TOKEN", "").strip())
@@ -204,9 +206,17 @@ def create_cinematic_shot_plan(request: CinematicPlanRequest):
 def cinematic_video_preflight(job_id: str):
     if not re.fullmatch(r"[a-f0-9]{12}", job_id):
         raise HTTPException(400, "Ogiltigt jobb-ID.")
-    path = OUTPUT_DIR / job_id / "jarvis_original.mp4"
-    if not path.is_file():
-        raise HTTPException(404, "Videofilen finns inte lokalt för teknisk kontroll.")
+    candidates = [
+        OUTPUT_DIR / job_id / "jarvis_original.mp4",
+        RUNWAY_OUTPUT_DIR / job_id / "nova_runway_video.mp4",
+        TEAM_EDIT_DIR / job_id / "jarvis_finished_video.mp4",
+    ]
+    path = next((candidate for candidate in candidates if candidate.is_file()), None)
+    if path is None:
+        raise HTTPException(
+            404,
+            "Ingen videofil hittades för jobb-ID:t i NOVA-, Runway- eller redigeringslagringen."
+        )
     result = subprocess.run(
         [imageio_ffmpeg.get_ffmpeg_exe(), "-i", str(path), "-f", "null", "-"],
         stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=90
@@ -246,6 +256,11 @@ def cinematic_video_preflight(job_id: str):
         "video_codec": codec,
         "audio_present": audio_present,
         "file_size_bytes": path.stat().st_size,
+        "file_path_type": path.name,
+        "captions_file_present": (
+            (path.parent / "undertexter.srt").is_file()
+            or (path.parent / "captions.srt").is_file()
+        ),
         "visual_review_required": True,
         "note": "Teknisk kontroll kan inte avgöra om scenerna är filmiska, sammanhängande eller visuellt övertygande. Mänsklig/bildbaserad kvalitetsgranskning krävs."
     }
