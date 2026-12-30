@@ -578,7 +578,7 @@ try {
 
         if (route === "/") {
           // Navigate through the real home-screen control instead of force-opening the studio.
-          await page.locator(".jarvis-nova-link").click();
+          await page.locator(".jr-legacy-nova-link").click();
           const novaOpened = await page.waitForFunction(() => !document.querySelector("#novaView")?.classList.contains("hidden"), null, { timeout: 5000 }).then(() => true).catch(() => false);
           if (!novaOpened) {
             const navigationDebug = await page.evaluate(() => {
