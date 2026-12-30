@@ -74,6 +74,41 @@ def _api_request(path: str, method: str = "GET", payload=None):
         raise RuntimeError(f"Agnes API kunde inte nås: {type(error).__name__}")
 
 
+
+def _create_video_with_queue_retry(job_id: str, scene_index: int, total_scenes: int, payload: dict):
+    """Retry only explicit queue-full rejections; never resubmit ambiguous requests."""
+    global LAST_CREATE_AT
+    retry_delays = (90, 180, 300)
+    for attempt in range(len(retry_delays) + 1):
+        try:
+            with CREATE_LOCK:
+                wait = max(0.0, 61.0 - (time.time() - LAST_CREATE_AT))
+                if wait:
+                    JOBS[job_id].update({
+                        "phase": f"Väntar på gratis API-gräns före scen {scene_index}/{total_scenes}",
+                        "progress": int((scene_index - 1) / total_scenes * 65),
+                    })
+                    time.sleep(wait)
+                try:
+                    created = _api_request("/v1/videos", method="POST", payload=payload)
+                finally:
+                    # Even a rejected queue-full request counts as an API attempt.
+                    LAST_CREATE_AT = time.time()
+            return created
+        except RuntimeError as error:
+            message = str(error)
+            is_queue_full = "HTTP 503" in message and "video_queue_full" in message
+            if not is_queue_full or attempt >= len(retry_delays):
+                raise
+            delay = retry_delays[attempt]
+            JOBS[job_id].update({
+                "phase": f"Agnes-kön är full. Nytt automatiskt försök om {delay} sekunder ({attempt + 1}/3)",
+                "progress": int((scene_index - 1) / total_scenes * 65),
+                "last_retry_in_seconds": delay,
+            })
+            time.sleep(delay)
+    raise RuntimeError("Agnes-kön förblev full efter automatiska försök.")
+
 def _poll_video(video_id: str):
     from urllib.parse import quote
     deadline = time.time() + 900
@@ -167,17 +202,9 @@ def _run_job(job_id: str, request: FreeShortRequest):
                 "aspect_ratio": "9:16",
                 "n": 1,
             }
-            # Serialize video creation across jobs to respect the free RPM limit.
-            with CREATE_LOCK:
-                wait = max(0.0, 61.0 - (time.time() - LAST_CREATE_AT))
-                if wait:
-                    JOBS[job_id].update({
-                        "phase": f"Väntar på gratis API-gräns före scen {index}/{total_scenes}",
-                        "progress": int((index - 1) / total_scenes * 65),
-                    })
-                    time.sleep(wait)
-                created = _api_request("/v1/videos", method="POST", payload=payload)
-                LAST_CREATE_AT = time.time()
+            # Retry explicit queue-full rejections with bounded backoff.
+            # Ambiguous network errors are never retried to avoid duplicate generations.
+            created = _create_video_with_queue_retry(job_id, index, total_scenes, payload)
             video_id = created.get("video_id") or created.get("id") or created.get("task_id")
             if not video_id:
                 raise RuntimeError("Agnes API returnerade inget video-ID.")
