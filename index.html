@@ -1393,6 +1393,12 @@ body:has(#homeView:not(.hidden)) main{height:auto!important;min-height:100svh!im
  .jr-activity-card .jr-activity-row span{font-size:10px}
  .jr-activity-card .jr-activity-row small{font-size:6px}
 }
+
+.jarvis-pilot-status{margin-top:9px;padding:8px 9px;border:1px solid #68432f;border-radius:8px;background:#0b0c10;color:#c9aa98;font-size:8px;line-height:1.45;overflow-wrap:anywhere}
+.jarvis-pilot-status a{color:#ffb27d;text-decoration:underline;margin-right:10px}
+#jarvisPilotLaunch{border-color:#b86a3e;background:linear-gradient(90deg,#4b2111,#8b3c1b);color:#ffe0c9;font-weight:700}
+#jarvisPilotLaunch:disabled{opacity:.55;cursor:wait}
+@media(max-width:650px){.jarvis-pilot-status{font-size:7px;padding:6px;margin-top:6px}}
 </style>
 </head>
 <body>
@@ -1439,7 +1445,9 @@ body:has(#homeView:not(.hidden)) main{height:auto!important;min-height:100svh!im
     <button onclick="enterRoom('jarvis')">ÖPPNA JARVIS <span>↗</span></button>
     <button onclick="enterRoom('nova')">ÖPPNA NOVA <span>↗</span></button>
     <button onclick="enterRoom('web')">WEBMASTER <span>↗</span></button>
+    <button type="button" id="jarvisPilotLaunch" onclick="startJarvisPilotShort()">SKAPA PILOTSHORT <span>▶</span></button>
    </div>
+   <div id="jarvisPilotStatus" class="jarvis-pilot-status" aria-live="polite">VIDEO-PILOT · REDO ATT SKAPA</div>
   </article>
   <article class="jr-panel jr-projects"><h3>PROJEKTSTATUS <button onclick="openTeamRoom()">Visa alla →</button></h3><div class="jr-project-grid">
    <button onclick="enterRoom('web')"><b>◎</b><strong>NEXORA</strong><small id="jrNexoraState">Kontrollerar</small></button>
@@ -2098,6 +2106,83 @@ function clearActivity(){
 }
 loadActivity();
 renderTeamBoard();
+
+
+/* JARVIS FREE SHORT PILOT — explicit launch, no paid provider fallback */
+const JARVIS_PILOT_KEY="jarvis_free_pilot_job_v1";
+function setJarvisPilotStatus(message, links=[]){
+ const box=document.getElementById("jarvisPilotStatus");if(!box)return;
+ box.textContent=message;
+ for(const item of links){
+  const a=document.createElement("a");a.href=item.href;a.textContent=item.label;a.target="_blank";a.rel="noopener";
+  box.appendChild(document.createTextNode(" "));box.appendChild(a);
+ }
+}
+async function startJarvisPilotShort(){
+ const button=document.getElementById("jarvisPilotLaunch");
+ if(button&&button.disabled)return;
+ if(button)button.disabled=true;
+ try{
+  setJarvisPilotStatus("KONTROLLERAR GRATISVIDEO-MOTORN…");
+  const check=await fetch("/api/video/free/status",{cache:"no-store"});
+  if(!check.ok)throw new Error("NOVA kunde inte kontrollera videomotorn ("+check.status+").");
+  const availability=await check.json();
+  if(!availability.configured)throw new Error("AGNES_API_KEY saknas. Ingen video har startats.");
+  const oldJob=localStorage.getItem(JARVIS_PILOT_KEY);
+  if(oldJob){
+   const oldResponse=await fetch("/api/video/free/jobs/"+encodeURIComponent(oldJob),{cache:"no-store"});
+   if(oldResponse.ok){
+    const oldState=await oldResponse.json();
+    if(oldState.status==="queued"||oldState.status==="running"){
+     setJarvisPilotStatus("Ett pilotjobb kör redan. Återansluter till det befintliga jobbet…");
+     await watchJarvisPilot(oldJob);return;
+    }
+   }
+  }
+  setJarvisPilotStatus("SKICKAR DEN SISTA TECKNINGEN TILL GRATISMODELLEN…");
+  const payload={
+   title:"Den sista teckningen",
+   visual_style:"Original cinematic high-end 3D animated family short film, emotionally authentic restrained performances, beautifully detailed skin and knitted fabric, expressive natural facial animation, warm Scandinavian interior, soft volumetric afternoon light, cinematic depth of field, coherent character identity and wardrobe across all shots, premium feature-film quality, vertical 9:16 composition. Original character designs, not resembling any existing film or studio.",
+   narration:"Det var bara en teckning. En pojke hade ritat den till sin farfar. Men när farfar såg bilden stannade tiden för ett ögonblick. Där fanns han själv, många år yngre, tillsammans med den lilla flickan han aldrig hade glömt. Hans ögon blev blanka. Pojken förstod inte riktigt varför. Han visste bara att bilden betydde något. Farfar drog honom intill sig och höll om honom länge. Ibland ryms ett helt liv i en enda teckning.",
+   scenes:[
+    {seconds:9,prompt:"A seven-year-old boy with curly dark-blond hair and a mustard-yellow knitted sweater sits at a wooden table in a cozy Scandinavian living room on a rainy late afternoon. He carefully draws a picture with colored pencils, concentrating, then smiles softly. Slow cinematic camera push-in, visible hand and pencil movement, rain moving on the window behind him. Establish this exact boy design for all following scenes."},
+    {seconds:9,prompt:"The same seven-year-old boy, same curly dark-blond hair and mustard-yellow knitted sweater, walks to his grandfather and hands him the drawing. Grandfather is an elderly man with neatly brushed silver hair, round thin-frame glasses, kind lined face and a blue knitted cardigan. He accepts the paper with a warm smile. Natural hand movement, subtle eye contact, intimate medium shot. Preserve both character designs exactly."},
+    {seconds:9,prompt:"Close cinematic shot of the same grandfather with silver hair, round glasses and blue cardigan looking down at the drawing. The drawing clearly depicts him as a young man standing beside a little girl, rendered as a child's colored-pencil drawing on paper. His expression slowly changes from curiosity to deep emotion, eyes glistening, a small breath and trembling fingers. The boy in mustard-yellow sweater is softly visible beside him. No written words on the drawing."},
+    {seconds:9,prompt:"The same grandfather in blue cardigan gently pulls the same boy in mustard-yellow knitted sweater into a long heartfelt hug. The boy hugs him back. Warm golden afternoon light falls across them, the drawing remains visible in the grandfather's hand in the foreground. Slow graceful camera movement, genuine subtle facial emotion, cinematic closing composition, hold on the drawing and embrace. Preserve exact character appearance."}
+   ]
+  };
+  const response=await fetch("/api/video/free/short",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});
+  const result=await response.json().catch(()=>({}));
+  if(!response.ok)throw new Error(result.detail||"Videomotorn avvisade jobbet ("+response.status+").");
+  if(!result.job_id)throw new Error("NOVA returnerade inget jobb-ID.");
+  localStorage.setItem(JARVIS_PILOT_KEY,result.job_id);
+  await watchJarvisPilot(result.job_id);
+ }catch(error){setJarvisPilotStatus("PILOTEN STARTADE INTE: "+String(error.message||error));}
+ finally{if(button)button.disabled=false;}
+}
+async function watchJarvisPilot(jobId){
+ const button=document.getElementById("jarvisPilotLaunch");
+ if(button)button.disabled=true;
+ const started=Date.now();
+ try{
+  while(Date.now()-started<18*60*1000){
+   const response=await fetch("/api/video/free/jobs/"+encodeURIComponent(jobId),{cache:"no-store"});
+   const state=await response.json().catch(()=>({}));
+   if(!response.ok)throw new Error(state.detail||"Jobbstatus kunde inte hämtas.");
+   if(state.status==="completed"){
+    const base=window.location.origin;
+    const links=[{label:"ÖPPNA FÄRDIG MP4",href:base+state.video_url}];
+    if(state.captions_url)links.push({label:"UNDERtexter (.SRT)",href:base+state.captions_url});
+    setJarvisPilotStatus("KLAR · "+(state.duration_seconds||36)+" SEK · 720P · 9:16",links);return;
+   }
+   if(state.status==="failed")throw new Error(state.error||"Agnes kunde inte färdigställa videon.");
+   setJarvisPilotStatus((state.phase||"RENDERAR")+" · "+(state.progress||0)+"% · Den sista teckningen");
+   await new Promise(resolve=>setTimeout(resolve,10000));
+  }
+  setJarvisPilotStatus("JOBBET ARBETAR FORTFARANDE. Öppna JARVIS igen för att återansluta till samma jobb.");
+ }catch(error){setJarvisPilotStatus("VIDEOJOBB: "+String(error.message||error));}
+ finally{if(button)button.disabled=false;}
+}
 
 /* VIDEO STUDIO NAVIGATION */
 function openVideoStudio(){
